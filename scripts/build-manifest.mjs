@@ -7,7 +7,7 @@
 //        data/<id>.manifest.json    brand > series > post > rendition > page
 //
 // Flags  --out <dir>        output folder for data/ (default: ./data)
-//        --site <dir>       also assemble a deployable site there (repo copy + data/ + index.html)
+//        --site <dir>       also assemble a deployable site there (repo copy + data/ + app pages)
 //        --base-url <url>   override wondergrid.json site_url (the Action passes the Pages URL)
 //        --strict           exit 1 when any file can't be classified
 
@@ -55,6 +55,7 @@ for (const bf of brandFiles) {
     name: brand.name || brand.id,
     handle: brand.handle || brand.id,
     avatar: brand.avatar || null,
+    color: brand.color || null,
     manifest: `data/${brand.id}.manifest.json`,
     counts: manifest.counts,
     updated_at: manifest.updated_at,
@@ -189,7 +190,7 @@ function buildBrand(brand) {
         : p.renditions[0]
           ? { kind: 'page', file: p.renditions[0].file, page: 0 }
           : null;
-    p.has_story = p.renditions.some((r) => r.format === '9:16');
+    p.has_story = p.renditions.some((r) => r.kind === 'story') || p.type === 'story';
     const dates = [...p.renditions, ...p.videos].map((r) => r.added_at).filter(Boolean).sort();
     p.added_at = dates[0] || null;
     p.updated_at = dates.at(-1) || null;
@@ -214,7 +215,7 @@ function buildBrand(brand) {
 
   return {
     schema: 1,
-    brand: { id: brand.id, name: brand.name || brand.id, handle: brand.handle || brand.id, bio: brand.bio || '', avatar: brand.avatar || null, dir: rel(dir) || '.' },
+    brand: { id: brand.id, name: brand.name || brand.id, handle: brand.handle || brand.id, bio: brand.bio || '', avatar: brand.avatar || null, color: brand.color || null, dir: rel(dir) || '.' },
     base_url: baseUrl,
     generated_at: new Date().toISOString(),
     updated_at: list.map((p) => p.updated_at).filter(Boolean).sort().at(-1) || null,
@@ -276,28 +277,23 @@ function buildSite(siteDir, brandList) {
     fs.cpSync(path.join(ROOT, name), path.join(siteDir, name), { recursive: true });
   }
   fs.cpSync(outDir, path.join(siteDir, 'data'), { recursive: true });
-  fs.writeFileSync(path.join(siteDir, 'index.html'), renderIndex(brandList));
+  // The generator's own index.html is replaced by the Wondergrid brand list.
+  fs.copyFileSync(path.join(ROOT, 'app/home.html'), path.join(siteDir, 'index.html'));
+  const profile = fs.readFileSync(path.join(ROOT, 'app/profile.html'), 'utf8');
+  const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  for (const b of brandList) {
+    const dir = path.join(siteDir, b.id);
+    const target = path.join(dir, 'index.html');
+    if (fs.existsSync(target)) fail(`${b.id}/index.html already exists in the content; the profile page needs that path`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(target, profile
+      .replaceAll('{{ROOT}}', '..')
+      .replaceAll('{{BRAND}}', esc(b.id))
+      .replaceAll('{{BRAND_NAME}}', esc(b.name))
+      .replaceAll('{{BRAND_COLOR}}', /^#[0-9a-f]{3,8}$/i.test(b.color || '') ? b.color : '#7e9070'));
+  }
   fs.writeFileSync(path.join(siteDir, '.nojekyll'), '');
   console.log(`site assembled in ${path.relative(ROOT, siteDir) || '.'}`);
-}
-
-// Interim landing page: brand list with each brand's posts. Replaced by the profile grid later.
-function renderIndex(brandList) {
-  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const name = esc(config.name || 'Wondergrid');
-  const sections = brandList.map((b) => {
-    const m = readJson(path.join(outDir, `${b.id}.manifest.json`));
-    const rows = m.posts.map((p) => {
-      const links = [
-        ...p.renditions.map((r) => `<a href="./${esc(r.file)}">${esc(r.kind)}</a> <small>${r.page_count}p ${esc(r.format || '')}</small>`),
-        ...p.videos.map((v) => `<a href="./${esc(v.file)}">${esc(v.kind)}</a>`),
-      ].join(' &middot; ');
-      return `<li><span><b>${esc(p.id)}</b> <small>${esc(p.type)}</small></span><span>${links}</span></li>`;
-    }).join('');
-    const c = b.counts;
-    return `<section><h2>${esc(b.name)} <small>@${esc(b.handle)} &middot; ${c.posts} posts &middot; ${c.reel} reels &middot; ${c.with_story} with story</small></h2><ul>${rows}</ul></section>`;
-  }).join('');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title><style>:root{color-scheme:light}body{margin:0 auto;max-width:880px;background:#F7F4EE;color:#1C1B19;font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;padding:48px 20px}h1{font-family:Georgia,serif;font-weight:900;letter-spacing:-.02em;margin:0}h2{font-family:Georgia,serif;margin-top:2em}a{color:#7E9070;text-decoration:none;font-weight:600}ul{padding:0}li{list-style:none;display:flex;justify-content:space-between;gap:1em;flex-wrap:wrap;border-bottom:1px solid rgba(28,27,25,.12);padding:.6em 0}small{color:#57534C;font-weight:400;font-variant-numeric:tabular-nums}</style></head><body><h1>${name}</h1><p><small>${esc(config.tagline || '')}</small></p>${sections}</body></html>\n`;
 }
 
 // ---------------------------------------------------------------------------

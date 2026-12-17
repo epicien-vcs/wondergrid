@@ -13,11 +13,12 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { DECK_KINDS, VIDEO_KINDS, POST_ID_RE, classifyFlat, flatName } from './lib/layout.mjs';
 import { checkMeta } from './lib/meta.mjs';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url))); // real OS path, no trailing separator
 const args = parseArgs(process.argv.slice(2));
 const config = readJson(path.join(ROOT, 'wondergrid.json'));
 const baseUrl = String(args['base-url'] || config.site_url || '').replace(/\/+$/, '');

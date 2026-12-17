@@ -14,11 +14,12 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 
 const VERSION = 1; // bump to re-render everything
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url))); // real OS path, no trailing separator
 const args = parseArgs(process.argv.slice(2));
 if (!args.site) die('usage: node scripts/build-thumbs.mjs --site <dir> [--cache <dir>] [--width 640] [--quality 80]');
 const SITE = path.resolve(ROOT, args.site);

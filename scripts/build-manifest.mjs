@@ -75,7 +75,7 @@ writeJson(path.join(outDir, 'brands.json'), {
 });
 
 if (args.site) buildSite(path.resolve(ROOT, args.site), brands);
-if (args.strict && (unclassifiedTotal || errorTotal)) fail(`${unclassifiedTotal} unclassified file(s), ${errorTotal} post.json error(s)`);
+if (args.strict && (unclassifiedTotal || errorTotal)) fail(`${unclassifiedTotal} unclassified file(s), ${errorTotal} error(s)`);
 
 // ---------------------------------------------------------------------------
 
@@ -104,6 +104,7 @@ function buildBrand(brand, dir) {
   const addDeck = (p, kind, full) => put(p.renditions, deck(kind, full, warnings), p);
   const addVideo = (p, kind, full, poster) => {
     const file = rel(full);
+    if (isLfsPointer(full)) { errors.push(`${file}: is a Git LFS pointer, not the video; run git lfs pull`); return; }
     put(p.videos, { kind, file, url: url(file), poster: poster && fs.existsSync(poster) ? rel(poster) : null, bytes: fs.statSync(full).size, added_at: addedAt.get(file) || null }, p);
   };
 
@@ -368,6 +369,10 @@ function buildSite(siteDir, brandList) {
 // ---------------------------------------------------------------------------
 
 function url(file) { return baseUrl ? `${baseUrl}/${file.split('/').map(encodeURIComponent).join('/')}` : file; }
+function isLfsPointer(file) {
+  if (fs.statSync(file).size > 1024) return false;
+  return fs.readFileSync(file, 'utf8').startsWith('version https://git-lfs.github.com/spec/');
+}
 function ls(d) { return fs.existsSync(d) ? fs.readdirSync(d).filter((n) => !n.startsWith('.')).sort() : []; }
 function listFiles(d) { return fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? listFiles(path.join(d, e.name)) : [path.join(d, e.name)]).sort(); }
 function titleCase(id) { return id.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' '); }

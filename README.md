@@ -74,6 +74,10 @@ node scripts/build-manifest.mjs --site _site && node scripts/build-thumbs.mjs --
 
 Open http://localhost:8000/. Opening the files directly from disk does not work (the pages fetch JSON and read the deck iframes).
 
+## Videos
+
+`*.mp4`, `*.mov` and `*.webm` are stored with Git LFS (`.gitattributes`). Clone with `git-lfs` installed, or run `git lfs pull`; without it the build reports each video as an LFS pointer. Videos committed before the switch stay in history as plain blobs (about 24 MB); history was not rewritten.
+
 ## Deploy
 
-`.github/workflows/pages.yml` builds the manifest on every push to `main` and deploys `_site` to GitHub Pages. Pull requests only build. Requires Settings > Pages > Source = GitHub Actions.
+`.github/workflows/pages.yml` builds the manifest on every push to `main` and deploys `_site` to GitHub Pages. Pull requests only build. Requires Settings > Pages > Source = GitHub Actions. The workflow caches LFS objects between runs (LFS bandwidth is metered) and warns about videos committed without LFS.

@@ -13,10 +13,11 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { classifyFlat, folderPath, flatAssetsDir } from './lib/layout.mjs';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url))); // real OS path, no trailing separator
 const args = Object.fromEntries(process.argv.slice(2).map((a, i, all) => a.startsWith('--') ? [a.slice(2), all[i + 1]?.startsWith('--') || all[i + 1] == null ? true : all[i + 1]] : null).filter(Boolean));
 const dry = !!args['dry-run'];
 const keep = !!args.keep;

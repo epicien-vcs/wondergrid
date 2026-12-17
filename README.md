@@ -13,6 +13,7 @@ Static previewer for generated social content (carousels, stories, reels) before
 | `scripts/lib/layout.mjs` | The file-naming rules (folder and old flat layout) |
 | `scripts/build-manifest.mjs` | Builds `data/brands.json` and `data/<id>.manifest.json`, and the site |
 | `scripts/tidy.mjs` | Moves old flat generator output into the folder layout |
+| `scripts/build-thumbs.mjs` | Renders page thumbnails into the assembled site (needs Playwright) |
 | `app/` | Site pages: `home.html` (brand list, becomes `/index.html`), `profile.html` (each `/<brand>/`), `preview.html` (each `/<brand>/p/`), shared JS/CSS |
 | `docs/PUBLISHING.md` | Where and how the generator must write files |
 
@@ -25,7 +26,17 @@ node scripts/build-manifest.mjs                 # writes data/
 node scripts/build-manifest.mjs --site _site    # also assembles the deployable site
 node scripts/build-manifest.mjs --strict        # fail on files that match no rule
 node scripts/tidy.mjs --brand palette            # move flat files into brands/palette/ (--dry-run, --keep)
+node scripts/build-thumbs.mjs --site _site       # pre-render thumbnails into _site/thumbs (after --site)
 ```
+
+## Thumbnails
+
+`build-thumbs.mjs` renders every page of every deck and template, and every reel poster, to a 640 px wide JPEG in `_site/thumbs/`, and adds the paths to `_site/data/<brand>.manifest.json` (`rendition.thumbs[i]`, `template.thumbs[i]`, `video.poster_thumb`, `post.cover.thumb`). They are build output, not committed.
+
+- File names hash the deck, the post's assets and the render settings, so only changed pages re-render. `--cache <dir>` (CI: `.thumbs-cache`, kept with `actions/cache`) holds them between builds; unused ones are pruned.
+- Requests to the site's own URL are answered from the repo, so a new post's images render before it is deployed.
+- The grid, brand cards, Previewer page strip and page sheet use thumbnails; the phone view keeps the live deck. Without thumbnails (a local build that skipped this step, or a page that failed to render) everything falls back to live iframes.
+- Options: `--width` (default 640), `--quality` (default 80). Bump `VERSION` in the script to re-render everything.
 
 Model: brand > series > post (`carousel` | `single` | `story` | `reel`) > rendition > page. `data/` and `_site/` are build output and are not committed.
 
@@ -33,7 +44,7 @@ Model: brand > series > post (`carousel` | `single` | `story` | `reel`) > rendit
 
 - `/` lists brands from `data/brands.json`.
 - `/<brand>/` is the profile: header and counts, series as highlights (click to filter), tabs for Posts / Reels / Stories / Templates, sort (newest, oldest, series) and grid tile ratio (3:4, 1:1, 4:5).
-- Tiles render page 1 of the deck live in a scaled iframe; reels use their poster PNG.
+- Tiles show the pre-rendered thumbnail of page 1 (reels: the poster), or the live deck if there is none.
 - Clicking a tile opens the Previewer.
 - `/<brand>/p/#id=<post>` is the Previewer. Each rendition shows in the surface it is made for, inside a phone frame:
 
@@ -56,7 +67,7 @@ Profile state lives in the URL hash, e.g. `/palette/#tab=reels&series=see-the-wo
 Local preview:
 
 ```
-node scripts/build-manifest.mjs --site _site && python3 -m http.server -d _site 8000
+node scripts/build-manifest.mjs --site _site && node scripts/build-thumbs.mjs --site _site && python3 -m http.server -d _site 8000
 ```
 
 Open http://localhost:8000/. Opening the files directly from disk does not work (the pages fetch JSON and read the deck iframes).

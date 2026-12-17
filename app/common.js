@@ -40,7 +40,8 @@ export function avatar(brand, size) {
 }
 
 // --- Live page thumbnails ---------------------------------------------------
-// Renders one page of a deck file by loading the file in an iframe at its native
+// Renders one page of a deck file. With `image` (a pre-rendered thumbnail or poster) it is a plain
+// <img>; otherwise it loads the deck file in an iframe at its native
 // size, scrolling to the page's <section>, and scaling it to cover (or contain) the box.
 
 const lazy = new IntersectionObserver((entries) => {
@@ -92,6 +93,7 @@ export function thumb({ file, page = 0, width = 1080, height = 1350, image = nul
 export function postCover(post, opts = {}) {
   const c = post.cover;
   if (!c) return h('div', { class: 'thumb' });
+  if (c.thumb) return thumb({ image: c.thumb, title: post.id, ...opts }); // pre-rendered (scripts/build-thumbs.mjs)
   if (c.kind === 'image') return thumb({ image: c.file, title: post.id, ...opts });
   const r = post.renditions.find((x) => x.file === c.file) || post.renditions[0];
   const p = r.pages[c.page || 0] || {};

@@ -119,10 +119,12 @@ function safeLayer(s) {
   }, z.label ? h('span', {}, z.label) : null)));
 }
 
-// A deck page, scaled to its box, with the safe-zone layer on top.
-function pageBox(s, i, { eager = true, fit = 'cover', safe = true } = {}) {
+// A deck page, scaled to its box, with the safe-zone layer on top. `still` uses the pre-rendered
+// thumbnail when there is one (strip, page sheet); the phone keeps the live deck.
+function pageBox(s, i, { eager = true, fit = 'cover', safe = true, still = false } = {}) {
   const { w, h: hh } = dims(s, i);
-  const box = thumb({ file: s.file, page: i, width: w, height: hh, fit, eager, title: `${s.file} page ${i + 1}` });
+  const image = still ? s.r?.thumbs?.[i] : null;
+  const box = thumb({ file: s.file, page: i, width: w, height: hh, fit, eager, image, title: `${s.file} page ${i + 1}` });
   box.style.aspectRatio = `${w} / ${hh}`;
   if (safe) box.append(safeLayer(s));
   return box;
@@ -351,7 +353,7 @@ function chatScreen(screen) {
 // All pages of the current rendition at once.
 function pagesView() {
   const figs = cur.pages.map((p, i) => h('figure', { onclick: () => set({ view: 'phone', page: i }) },
-    h('div', { class: 'pg' }, pageBox(cur, i, { eager: false })),
+    h('div', { class: 'pg' }, pageBox(cur, i, { eager: false, still: true })),
     h('figcaption', {}, h('span', {}, `Page ${i + 1}`), h('span', {}, p.label ? `label ${p.label}` : ''))));
   live.setPage = (i) => { figs.forEach((f, k) => f.classList.toggle('on', k === i)); syncStrip(i); };
   live.setPage(st.page);
@@ -375,7 +377,7 @@ function renderSide() {
       h('a', { class: 'btn', href: at(s.file), target: '_blank', rel: 'noopener' }, 'Open'))));
 
   const strip = cur.kind === 'deck' && cur.pages.length > 1
-    ? h('div', { class: 'strip' }, ...cur.pages.map((_, i) => h('button', { 'aria-label': `Page ${i + 1}`, onclick: () => set({ page: i }) }, pageBox(cur, i, { eager: false, safe: false }), h('em', {}, i + 1))))
+    ? h('div', { class: 'strip' }, ...cur.pages.map((_, i) => h('button', { 'aria-label': `Page ${i + 1}`, onclick: () => set({ page: i }) }, pageBox(cur, i, { eager: false, safe: false, still: true }), h('em', {}, i + 1))))
     : null;
   live.strip = strip;
 

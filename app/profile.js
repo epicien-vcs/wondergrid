@@ -141,7 +141,7 @@ function postTile(p) {
   let cover;
   if (state.tab === 'stories') {
     const r = p.renditions.find((x) => x.kind === 'story') || p.renditions.find((x) => x.format === '9:16');
-    cover = thumb({ file: r.file, width: r.pages[0]?.width || 1080, height: r.pages[0]?.height || 1920, title: p.id });
+    cover = thumb({ file: r.file, image: r.thumbs?.[0], width: r.pages[0]?.width || 1080, height: r.pages[0]?.height || 1920, title: p.id });
   } else cover = postCover(p);
   const feed = p.renditions.find((r) => r.kind === 'feed');
   const badge = p.type === 'reel' ? 'reel' : p.type === 'carousel' ? 'carousel' : p.type === 'story' ? 'story' : null;
@@ -154,7 +154,7 @@ function postTile(p) {
 function templateTile(t) {
   const p = t.pages[0] || {};
   return h('a', { class: 'tile', href: at(t.file), target: '_blank', rel: 'noopener' },
-    thumb({ file: t.file, width: p.width || 1080, height: p.height || 1350, title: t.id }),
+    thumb({ file: t.file, image: t.thumbs?.[0], width: p.width || 1080, height: p.height || 1350, title: t.id }),
     h('span', { class: 'over' }, t.id, h('small', {}, `Template · ${plural(t.pages.length, 'page')}`)));
 }
 

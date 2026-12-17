@@ -1,4 +1,14 @@
 {
   "title": "Cara Membaca Resep Kacamatamu",
-  "status": "approved"
+  "status": "approved",
+  "caption": "SPH -2.50 / CYL -0.75 / AXIS 180 / ADD +1.00.\n\nKalau resep kacamatamu terasa seperti sandi, kamu tidak sendirian. Padahal tiap kolomnya punya arti yang cukup sederhana: SPH untuk kekuatan lensa, CYL untuk astigmatisme, AXIS untuk arah koreksinya, ADD untuk tambahan baca jarak dekat.\n\nAngka di resepmu bukan label tentang siapa kamu. Ia peta tentang cara matamu melihat dunia saat ini.\n\nAda yang ingin ditanyakan soal resepmu? Tulis di komentar — atau bawa resepmu ke Palette, kami bantu membacanya ↓\n\n#MataKamu #JadiLebihBerwarna #PaletteEyewear #EdukasiOptik",
+  "alt": [
+    "Slide pembuka dengan label #MataKamu dan contoh resep SPH -2.50, CYL -0.75, AXIS 180, ADD +1.00. Teks: angka-angka itu tidak acak, dan kamu tidak perlu jadi dokter untuk memahaminya.",
+    "Contoh resep dengan kolom SPH dilingkari. SPH (Sphere) adalah kekuatan lensa: minus untuk rabun jauh, plus untuk rabun dekat.",
+    "Contoh resep dengan kolom CYL dilingkari. CYL (Cylinder) adalah koreksi astigmatisme, saat kornea atau lensa mata tidak bulat sempurna, lebih mirip bola rugbi.",
+    "Contoh resep dengan kolom AXIS dilingkari. AXIS, angka 0–180 derajat, menunjukkan arah kelengkungan yang dikoreksi dan selalu berpasangan dengan CYL.",
+    "Contoh resep dengan kolom ADD dilingkari. ADD adalah tambahan kekuatan baca jarak dekat untuk lensa progresif atau bifokus, biasanya mulai usia 40-an.",
+    "Slide teks dengan kata peta ditandai: angka di resepmu bukan label permanen tentang siapa kamu, tapi peta tentang cara matamu memproses dunia saat ini.",
+    "Slide penutup: seperti memperhatikan warna-warna yang selama ini luput. Ajakan bertanya soal resep di komentar atau membawanya ke Palette."
+  ]
 }

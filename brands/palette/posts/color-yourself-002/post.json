@@ -1,4 +1,10 @@
 {
   "title": "Kalau Mood Kamu Minggu Ini Punya Warna, Apa?",
-  "status": "approved"
+  "status": "approved",
+  "caption": "Kalau hidupmu minggu ini punya warna, warnanya apa?\n\nKuning, hijau, biru, abu-abu — atau warna lain yang belum ada di pilihan. Mau cerita kenapa, boleh. Nggak mau, warnanya aja udah cukup.\n\nMinggu yang berat juga tetap minggu yang berwarna. Nggak harus cerah untuk dihitung.\n\n#KamuWarnaApa #JadiLebihBerwarna",
+  "alt": [
+    "Story pertama dengan kotak warna kuning, hijau, biru, abu-abu dan label #KamuWarnaApa. Pertanyaan: kalau hidupmu minggu ini punya warna, warnanya apa? Ada stiker poll.",
+    "Story kedua dengan stiker pertanyaan: kenapa warna itu? Kalau nggak mau cerita, warnanya aja cukup. Minggu yang berat tetap minggu yang berwarna.",
+    "Story ketiga dengan kotak warna: hasil poll warna minggu ini dari Teman Warna, beserta beberapa jawaban anonim. Minggumu nggak harus dijelaskan, cukup diberi warna."
+  ]
 }

@@ -1,4 +1,14 @@
 {
   "title": "Blue Light — Mana Mitos, Mana Fakta",
-  "status": "approved"
+  "status": "approved",
+  "caption": "\"Blue light itu berbahaya buat matamu.\" Sebagian benar, sebagian perlu diluruskan.\n\nYang benar: cahaya biru di malam hari bisa menunda sinyal melatonin. Yang perlu diluruskan: layar HP tidak merusak retina secara permanen — intensitasnya jauh di bawah sinar matahari langsung. Mata yang lelah karena layar itu nyata, tapi penyebab utamanya pola pakai: jarang berkedip, fokus di jarak yang sama terus, jarang jeda.\n\nAturan 20-20-20 dari American Academy of Ophthalmology: tiap 20 menit, lihat objek sekitar 6 meter selama 20 detik.\n\nKlaim soal blue light mana yang selama ini kamu percaya? ↓\n\n#MataKamu #JadiLebihBerwarna #PaletteEyewear #KesehatanMata",
+  "alt": [
+    "Slide pembuka. Kutipan: \"Blue light itu berbahaya buat matamu.\" Sebagiannya benar, sebagiannya tidak.",
+    "Slide teks: cahaya biru adalah bagian dari spektrum matahari, lampu LED, dan layar. Yang berubah adalah sumbernya dan kapan kita terpapar.",
+    "Panel terbelah bertanda centang, Fakta: blue light memengaruhi jam biologis; di malam hari sinyalnya menunda melatonin.",
+    "Panel terbelah bertanda silang, Mitos: blue light dari layar merusak retina secara permanen. Kerusakan seperti itu butuh intensitas jauh di atas layar HP.",
+    "Panel terbelah bertanda centang, Fakta: mata lelah karena layar, tapi bukan karena blue light — karena jarang berkedip, fokus terus di jarak tetap, dan jarang jeda.",
+    "Slide saran: soal tidur, kurangi layar 30–60 menit sebelum tidur; soal kelelahan, aturan 20-20-20 American Academy of Ophthalmology. Gejala menetap? Periksakan mata, bisa di Palette.",
+    "Slide penutup: matamu lebih kompleks dari satu klaim. Pertanyaan: klaim soal blue light mana yang selama ini kamu percaya?"
+  ]
 }

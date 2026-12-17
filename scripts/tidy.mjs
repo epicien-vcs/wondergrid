@@ -4,10 +4,12 @@
 //   node scripts/tidy.mjs --brand palette              move files from the brand's legacy_dir
 //   node scripts/tidy.mjs --brand palette --from out   move files from another folder
 //   add --dry-run to print the plan only
+//   add --keep to report changed files as conflicts instead of replacing
 //
 // Uses `git mv` for tracked files so history follows. Rewrites media URLs inside moved decks
 // (<site_url>/<id>.assets/... -> <site_url>/brands/<brand>/posts/<id>/assets/...).
-// Never overwrites: a destination that exists with different content is reported and skipped.
+// A flat file is the generator's newest publish, so by default it replaces a different file
+// already in the folder layout (the old one stays in git history). Identical files are just dropped.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +19,8 @@ import { classifyFlat, folderPath, flatAssetsDir } from './lib/layout.mjs';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const args = Object.fromEntries(process.argv.slice(2).map((a, i, all) => a.startsWith('--') ? [a.slice(2), all[i + 1]?.startsWith('--') || all[i + 1] == null ? true : all[i + 1]] : null).filter(Boolean));
 const dry = !!args['dry-run'];
-if (!args.brand || args.brand === true) die('usage: node scripts/tidy.mjs --brand <id> [--from <dir>] [--dry-run]');
+const keep = !!args.keep;
+if (!args.brand || args.brand === true) die('usage: node scripts/tidy.mjs --brand <id> [--from <dir>] [--dry-run] [--keep]');
 
 const brandDir = path.join(ROOT, 'brands', args.brand);
 const brand = JSON.parse(read(path.join(brandDir, 'brand.json')));
@@ -52,11 +55,13 @@ for (const name of fs.readdirSync(from).sort()) {
 // 2. Move
 const conflicts = [];
 const moved = [];
+const replaced = [];
 for (const { src, dest, c } of plan) {
   if (fs.existsSync(dest)) {
     if (same(src, dest)) { log('drop duplicate', src, dest); if (!dry) remove(src); continue; }
     if (fs.statSync(src).isDirectory()) { mergeDir(src, dest); continue; }
-    conflicts.push(`${relRoot(src)} -> ${relRoot(dest)} (destination differs)`);
+    if (!replace(src, dest)) continue;
+    moved.push({ dest, c });
     continue;
   }
   log('move', src, dest);
@@ -81,7 +86,7 @@ for (const file of walk(path.join(brandDir, 'posts')).concat(walk(path.join(bran
 }
 
 // 4. Report
-console.log(`\n${dry ? 'Plan' : 'Done'}: ${moved.length} moved, ${rewrites} URL(s) rewritten, ${conflicts.length} conflict(s), ${skipped.length} left in place.`);
+console.log(`\n${dry ? 'Plan' : 'Done'}: ${moved.length} moved (${replaced.length} replacing an older copy), ${rewrites} URL(s) rewritten, ${conflicts.length} conflict(s), ${skipped.length} left in place.`);
 for (const s of skipped) console.log(`  left: ${s}`);
 for (const s of conflicts) console.log(`  conflict: ${s}`);
 if (conflicts.length) process.exit(1);
@@ -93,7 +98,7 @@ function mergeDir(src, dest) {
     const to = path.join(dest, path.relative(src, f));
     if (fs.existsSync(to)) {
       if (same(f, to)) { if (!dry) remove(f); continue; }
-      conflicts.push(`${relRoot(f)} -> ${relRoot(to)} (destination differs)`);
+      replace(f, to);
       continue;
     }
     log('move', f, to);
@@ -101,7 +106,15 @@ function mergeDir(src, dest) {
   }
   if (!dry) pruneEmpty(src);
 }
+function replace(src, dest) {
+  if (keep) { conflicts.push(`${relRoot(src)} -> ${relRoot(dest)} (destination differs)`); return false; }
+  log('replace', src, dest);
+  replaced.push(dest);
+  if (!dry) { remove(dest); move(src, dest); }
+  return true;
+}
 function move(src, dest) {
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
   if (isTracked(src)) git(['mv', '-k', relRoot(src), relRoot(dest)]);
   if (fs.existsSync(src)) fs.renameSync(src, dest); // untracked, or git mv -k declined
 }

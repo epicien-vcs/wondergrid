@@ -87,14 +87,18 @@ function buildBrand(brand, dir) {
     }
     return posts.get(id);
   };
-  const addDeck = (p, kind, full) => {
-    if (p.renditions.some((r) => r.kind === kind)) { warnings.push(`${p.id}: two "${kind}" files; kept the first, ignored ${rel(full)}`); return; }
-    p.renditions.push(deck(kind, full, warnings));
+  // A flat file is a publish newer than the folder copy, so it replaces it (until tidy moves it in).
+  const put = (list, item, p) => {
+    const i = list.findIndex((x) => x.kind === item.kind);
+    if (i < 0) return list.push(item);
+    warnings.push(`${p.id}: "${item.kind}" exists twice; showing ${item.file}, not ${list[i].file}`);
+    item.added_at = list[i].added_at || item.added_at;
+    list[i] = item;
   };
+  const addDeck = (p, kind, full) => put(p.renditions, deck(kind, full, warnings), p);
   const addVideo = (p, kind, full, poster) => {
-    if (p.videos.some((v) => v.kind === kind)) { warnings.push(`${p.id}: two "${kind}" videos; kept the first, ignored ${rel(full)}`); return; }
     const file = rel(full);
-    p.videos.push({ kind, file, url: url(file), poster: poster && fs.existsSync(poster) ? rel(poster) : null, bytes: fs.statSync(full).size, added_at: addedAt.get(file) || null });
+    put(p.videos, { kind, file, url: url(file), poster: poster && fs.existsSync(poster) ? rel(poster) : null, bytes: fs.statSync(full).size, added_at: addedAt.get(file) || null }, p);
   };
 
   // Folder layout: posts/<id>/...

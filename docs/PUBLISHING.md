@@ -70,6 +70,8 @@ Captions edited in the Previewer stay in that browser. "Copy post.json" in the P
 
 ## How to publish
 
+- **Videos go through Git LFS.** `.gitattributes` sends `*.mp4`, `*.mov` and `*.webm` to LFS, so the publishing machine needs `git-lfs` installed (Git for Windows includes it; elsewhere install it, then run `git lfs install` once). Check with `git lfs ls-files` after committing: every video should be listed. A video committed without LFS still works on the site, but the build warns and it stays in history at full size; fix it with `git add --renormalize . && git commit`.
+
 - Write or replace files inside the post folders you are publishing. Republishing a post means overwriting its files.
 - Do not delete or mirror over folders you did not publish in this run. (An earlier publish mirrored a partial local `reels/` folder and deleted other posts' reels.)
 - Do not write a root `index.html` or any listing page; the site makes its own.

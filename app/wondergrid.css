@@ -125,3 +125,15 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .brand-card .nums { display: flex; gap: 14px; padding: 6px 16px 16px; font-size: 13px; color: var(--muted); }
 .brand-card .nums b { color: var(--text); }
 .brand-card .nums span { white-space: nowrap; }
+
+/* post.json status */
+.status { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .02em; padding: 2px 7px; border-radius: 999px; background: #e7e5df; color: #4a4943; white-space: nowrap; }
+.status.s-review { background: #fbe7b5; color: #6b4b00; }
+.status.s-approved { background: #cfeccd; color: #1d5a22; }
+.status.s-scheduled { background: #d4e0fb; color: #22408f; }
+.status.s-published { background: #2b2a26; color: #f2f1ec; }
+.status-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.tile-meta { position: absolute; left: 6px; bottom: 6px; right: 6px; display: flex; gap: 4px; flex-wrap: wrap; pointer-events: none; }
+.tile-meta .status, .when-pill { box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.when-pill { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: rgba(0,0,0,.65); color: #fff; white-space: nowrap; }
+.select { font: 600 12px system-ui, sans-serif; color: var(--text); background: var(--chip); border: 0; border-radius: 8px; padding: 5px 8px; }

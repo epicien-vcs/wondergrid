@@ -1,6 +1,6 @@
 // Previewer: one post, every rendition, inside a phone frame or as a page sheet.
 // State lives in the hash: #id=<post>&s=<surface>&page=<n>&view=phone|pages&safe=1&dark=1
-import { loadJson, h, avatar, thumb, copy, fmtDate, plural, at } from './common.js';
+import { loadJson, h, avatar, thumb, copy, fmtDate, fmtPlanned, plural, at } from './common.js';
 
 const BRAND = document.querySelector('meta[name="wg-brand"]').content;
 const app = document.getElementById('app');
@@ -29,6 +29,7 @@ let m, post, surfaces, cur;
 const st = { id: null, s: null, page: 0, view: 'phone', safe: false, dark: false };
 let story = null; // { raf, start, elapsed, paused }
 let live = {};    // handles into the current render: setPage hooks, strip, counters
+let liveAlt = null; // side panel alt-text updater (survives stage re-renders)
 
 
 // --- State ---------------------------------------------------------------------
@@ -94,7 +95,36 @@ const dims = (s, i = 0) => ({ w: s.pages[i]?.width || 1080, h: s.pages[i]?.heigh
 const pageCount = (s) => (s.kind === 'video' ? 1 : Math.max(1, s.pages.length));
 const seriesLabel = (id) => m.series.find((x) => x.id === id)?.label || id;
 
-function caption() { return localStorage.getItem(`wg:caption:${BRAND}:${post.id}`) || ''; }
+// Captions: post.json (generator) is the source; an edit made here is kept in localStorage per field
+// and wins until reset. A rendition uses captions[<kind>] when post.json has one, else caption.
+const STATUS_LABEL = { draft: 'Draft', review: 'In review', approved: 'Approved', scheduled: 'Scheduled', published: 'Published' };
+const captionField = (kind = cur.key) => (post.meta?.captions?.[kind] != null ? `captions.${kind}` : 'caption');
+const editKey = (field) => `wg:caption:${BRAND}:${post.id}:${field}`;
+function generatorCaption(field = captionField()) {
+  return field === 'caption' ? post.meta?.caption ?? '' : post.meta?.captions?.[field.slice('captions.'.length)] ?? '';
+}
+function localCaption(field = captionField()) {
+  const v = localStorage.getItem(editKey(field));
+  if (v != null) return v;
+  return field === 'caption' ? localStorage.getItem(`wg:caption:${BRAND}:${post.id}`) : null; // before post.json existed
+}
+function caption(field = captionField()) { return localCaption(field) ?? generatorCaption(field); }
+function setLocalCaption(field, v) {
+  localStorage.removeItem(`wg:caption:${BRAND}:${post.id}`);
+  v === generatorCaption(field) ? localStorage.removeItem(editKey(field)) : localStorage.setItem(editKey(field), v);
+}
+// post.json with every caption edited here merged in, for handing back to the generator.
+function exportMeta() {
+  const out = structuredClone(post.meta || {});
+  const fields = ['caption', ...surfaces.map((x) => `captions.${x.key}`)];
+  for (const f of fields) {
+    const v = localCaption(f);
+    if (v == null) continue;
+    if (f === 'caption') out.caption = v;
+    else (out.captions ||= {})[f.slice(9)] = v;
+  }
+  return JSON.stringify(out, null, 2) + '\n';
+}
 
 // --- Safe-zone guides (fractions of the page box) ----------------------------------
 // Story/reel values follow common platform guidance for UI overlap; grid crop is the 3:4 profile tile.
@@ -253,7 +283,8 @@ function storyScreen(screen) {
   const full = h('div', { class: 'full' }, box,
     h('div', { class: 'top' }, bars, h('div', { class: 'who' }, avatar(m.brand, 26), h('span', {}, m.brand.handle, ' ', h('small', {}, 'Preview')), ico('more'), ico('close'))),
     h('button', { class: 'tapzone l', 'aria-label': 'Previous page', onclick: () => set({ page: st.page - 1 }) }),
-    h('button', { class: 'tapzone r', 'aria-label': 'Next page', onclick: () => (st.page >= n - 1 ? restartStory() : set({ page: st.page + 1 })) }));
+    h('button', { class: 'tapzone r', 'aria-label': 'Next page', onclick: () => (st.page >= n - 1 ? restartStory() : set({ page: st.page + 1 })) }),
+    post.meta?.link ? h('a', { class: 'sticker', href: post.meta.link, target: '_blank', rel: 'noopener', title: post.meta.link }, '↗ ', new URL(post.meta.link).hostname.replace(/^www\./, '')) : null);
   full.style.aspectRatio = `${w} / ${hh}`;
   live.bars = bars;
   live.setPage = (i) => {
@@ -314,7 +345,7 @@ function reelScreen(screen) {
     h('div', { class: 'reel-meta' },
       h('div', { class: 'who' }, avatar(m.brand, 26), h('span', {}, m.brand.handle)),
       h('div', { class: 'cap' }, ...(text ? richText(text) : [h('span', { style: { opacity: 0.6 } }, 'No caption yet')])),
-      h('div', { class: 'audio' }, ico('music'), ` ${m.brand.handle} · Original audio`)),
+      h('div', { class: 'audio' }, ico('music'), ` ${m.brand.handle} · ${post.meta?.audio || 'Original audio'}`)),
     safeLayer(cur));
   live.setPage = () => {};
   screen.append(full, h('div', { class: 'bottom-nav' }, h('i'), h('i'), h('i', { class: 'on' }), h('i'), h('i')));
@@ -381,8 +412,19 @@ function renderSide() {
     : null;
   live.strip = strip;
 
+  const field = captionField();
   const ta = h('textarea', { placeholder: 'Write the caption to see how it reads in the feed, reel and chat…', spellcheck: 'true' });
-  ta.value = caption();
+  ta.value = caption(field);
+  const source = h('div', { class: 'cap-source' });
+  const reset = h('button', { class: 'btn', onclick: () => { setLocalCaption(field, generatorCaption(field)); ta.value = generatorCaption(field); updateCounts(); updateSource(); refreshPhone(); } }, 'Reset to post.json');
+  const updateSource = () => {
+    const gen = generatorCaption(field), edited = localCaption(field) != null && localCaption(field) !== gen;
+    source.textContent = !post.meta_file ? 'No post.json for this post. Edits stay in this browser.'
+      : edited ? `Edited here; differs from post.json (${field}). Edits stay in this browser.`
+        : gen ? `From post.json (${field}).` : `post.json has no ${field}.`;
+    reset.hidden = !(edited && post.meta_file);
+  };
+  const refreshPhone = () => { if (st.view === 'phone' && cur.surface !== 'story' && cur.surface !== 'full') renderStage(); };
   const counts = h('div', { class: 'counts' });
   const updateCounts = () => {
     const v = ta.value, tags = (v.match(/#[\p{L}\p{N}_]+/gu) || []).length;
@@ -396,26 +438,44 @@ function renderSide() {
     updateCounts();
     clearTimeout(t);
     t = setTimeout(() => {
-      const key = `wg:caption:${BRAND}:${post.id}`;
-      ta.value ? localStorage.setItem(key, ta.value) : localStorage.removeItem(key);
-      if (st.view === 'phone' && cur.surface !== 'story' && cur.surface !== 'full') renderStage();
+      setLocalCaption(field, ta.value);
+      updateSource();
+      refreshPhone();
     }, 350);
   });
   updateCounts();
+  updateSource();
+
+  const meta = post.meta || {};
+  const alt = h('div', { class: 'alt' });
+  liveAlt = (i) => {
+    const text = cur.key === 'feed' ? meta.alt?.[i] : null;
+    alt.replaceChildren(...(meta.alt ? [h('h3', {}, `Alt text · page ${i + 1}`), h('p', {}, text || (cur.key === 'feed' ? 'None for this page.' : 'Alt text in post.json is for the feed deck.'))] : []));
+  };
+  liveAlt(st.page);
 
   const deckUrls = post.canva_import_urls;
   side.replaceChildren(...[
     h('div', {},
-      h('h2', {}, post.id),
-      h('div', { class: 'meta' }, [post.type[0].toUpperCase() + post.type.slice(1), seriesLabel(post.series), post.added_at ? fmtDate(post.added_at) : null].filter(Boolean).join(' · '))),
+      h('h2', {}, meta.title || post.id),
+      h('div', { class: 'meta' }, [meta.title ? post.id : null, post.type[0].toUpperCase() + post.type.slice(1), seriesLabel(post.series), post.added_at ? `delivered ${fmtDate(post.added_at)}` : null].filter(Boolean).join(' · ')),
+      meta.status || meta.scheduled_at ? h('div', { class: 'status-row' },
+        meta.status ? h('span', { class: `status s-${meta.status}` }, STATUS_LABEL[meta.status]) : null,
+        meta.scheduled_at ? h('span', { class: 'planned', title: meta.scheduled_at }, `Planned ${fmtPlanned(meta.scheduled_at, true)}`) : null) : null,
+      meta.notes ? h('p', { class: 'notes' }, meta.notes) : null,
+      meta.link ? h('p', { class: 'meta' }, 'Story link: ', h('a', { href: meta.link, target: '_blank', rel: 'noopener', style: { color: 'var(--accent)' } }, meta.link)) : null),
     h('div', { class: 'postnav' }, nav(newer, '← Newer'), h('a', { href: `../${sessionStorage.getItem(`wg:profile:${BRAND}`) || ''}` }, 'Grid'), nav(older, 'Older →')),
     h('div', {}, h('h3', {}, 'Renditions'), h('div', { class: 'surfaces' }, ...surfaceRows)),
     deckUrls.length > 1 ? h('button', { class: 'btn primary', onclick: () => copy(deckUrls.join('\n'), `${deckUrls.length} Canva import URLs copied`) }, `Copy all ${deckUrls.length} Canva import URLs`) : null,
     strip ? h('div', {}, h('h3', {}, `Pages · ${cur.label}`), strip) : null,
-    h('div', { class: 'cap-edit' }, h('h3', {}, 'Caption'), ta, counts,
-      h('div', { class: 'meta', style: { fontSize: '12px', marginTop: '4px' } }, 'Saved in this browser only.')),
+    h('div', { class: 'cap-edit' }, h('h3', {}, 'Caption'), ta, counts, source,
+      h('div', { class: 'cap-acts' }, reset,
+        h('button', { class: 'btn', onclick: () => copy(ta.value, 'Caption copied') }, 'Copy caption'),
+        h('button', { class: 'btn', title: 'post.json with the captions edited here, to give back to the generator', onclick: () => copy(exportMeta(), 'post.json copied') }, 'Copy post.json'))),
+    alt,
     h('div', {}, h('h3', {}, 'Details'), h('dl', { class: 'kv' },
       h('dt', {}, 'File'), h('dd', {}, cur.file),
+      post.meta_file ? [h('dt', {}, 'Metadata'), h('dd', {}, h('a', { href: at(post.meta_file), target: '_blank', rel: 'noopener', style: { color: 'var(--accent)' } }, post.meta_file))] : null,
       cur.kind === 'deck' ? [h('dt', {}, 'Page size'), h('dd', {}, `${dims(cur).w} × ${dims(cur).h}`)] : null,
       cur.v?.poster ? [h('dt', {}, 'Poster'), h('dd', {}, h('a', { href: at(cur.v.poster), target: '_blank', rel: 'noopener', style: { color: 'var(--accent)' } }, cur.v.poster))] : null,
       h('dt', {}, 'Assets'), h('dd', {}, post.assets.length ? plural(post.assets.length, 'file') : 'none'),
@@ -426,6 +486,7 @@ function renderSide() {
 function syncStrip(i) {
   if (!live.strip && document.querySelector('.strip')) live.strip = document.querySelector('.strip');
   live.strip?.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-current', String(k === i)));
+  liveAlt?.(i);
 }
 
 // --- Keys ----------------------------------------------------------------------------

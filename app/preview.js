@@ -22,7 +22,7 @@ const I = {
 const ico = (name, label) => h('span', { class: 'ico', 'aria-hidden': label ? null : 'true', title: label || null,
   html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name === 'more' ? 3.2 : 1.9}" stroke-linecap="round" stroke-linejoin="round"><path d="${I[name]}"/></svg>` });
 
-const LABEL = { feed: 'Feed', story: 'Story', whatsapp: 'Chat share', cover: 'Cover', end: 'End card', 'reel-cover': 'Reel cover', reel: 'Reel', 'reel-hook': 'Reel hook' };
+const LABEL = { feed: 'Feed', story: 'Story', whatsapp: 'Chat share', cover: 'Cover', end: 'End card', 'reel-cover': 'Reel cover', reel: 'Reel', 'reel-hook': 'Reel hook', 'reel-meal': 'Reel (long cut)' };
 const SURFACE = { feed: 'feed', story: 'story', whatsapp: 'chat', cover: 'full', end: 'full', 'reel-cover': 'full' };
 
 let m, post, surfaces, cur;

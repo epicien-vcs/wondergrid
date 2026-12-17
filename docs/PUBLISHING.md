@@ -16,8 +16,8 @@ brands/<brand>/
     cover.html                     cover page
     end.html                       end card
     reel-cover.html                reel cover page
-    reel.mp4 | reel-hook.mp4       video
-    reel.poster.png | reel-hook.poster.png
+    reel.mp4 | reel-hook.mp4 | reel-meal.mp4   video (reel-hook: short cut, reel-meal: long cut)
+    reel.poster.png | reel-hook.poster.png | reel-meal.poster.png
     assets/                        images the decks load
     post.json                      optional metadata: title, status, planned time, captions, alt text (below)
   templates/<name>/
@@ -58,7 +58,7 @@ Optional, one per post folder. Every field is optional; unknown fields are warne
 | `status` | `draft`, `review`, `approved`, `scheduled` or `published` |
 | `scheduled_at` | ISO 8601 with a UTC offset; shown at that offset (write it in the brand's own time zone) |
 | `caption` | Default caption for every rendition |
-| `captions` | Per-rendition override, keyed by file kind: `feed`, `story`, `whatsapp`, `cover`, `end`, `reel-cover`, `reel`, `reel-hook` |
+| `captions` | Per-rendition override, keyed by file kind: `feed`, `story`, `whatsapp`, `cover`, `end`, `reel-cover`, `reel`, `reel-hook`, `reel-meal` |
 | `alt` | Alt text for the feed deck, one string per page |
 | `audio` | Reel audio line |
 | `link` | Story link sticker (http/https) |

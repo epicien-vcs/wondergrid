@@ -3,7 +3,7 @@
 // Folder layout (canonical):
 //   brands/<brand>/brand.json
 //   brands/<brand>/posts/<series>-<NNN>/<kind>.html          kind: feed | story | whatsapp | cover | end | reel-cover
-//   brands/<brand>/posts/<series>-<NNN>/<video>.mp4          video: reel | reel-hook
+//   brands/<brand>/posts/<series>-<NNN>/<video>.mp4          video: reel | reel-hook | reel-meal
 //   brands/<brand>/posts/<series>-<NNN>/<video>.poster.png
 //   brands/<brand>/posts/<series>-<NNN>/assets/...
 //   brands/<brand>/posts/<series>-<NNN>/post.json            optional metadata
@@ -14,7 +14,7 @@
 //   tpl-<name>.html (+ tpl-<name>.assets/)
 
 export const DECK_KINDS = ['feed', 'story', 'whatsapp', 'cover', 'end', 'reel-cover'];
-export const VIDEO_KINDS = ['reel', 'reel-hook'];
+export const VIDEO_KINDS = ['reel', 'reel-hook', 'reel-meal'];
 export const POST_ID_RE = /^(?<series>[a-z0-9]+(?:-[a-z0-9]+)*?)-(?<seq>\d{3})$/;
 
 // Flat names -----------------------------------------------------------------------
@@ -22,7 +22,7 @@ export const POST_ID_RE = /^(?<series>[a-z0-9]+(?:-[a-z0-9]+)*?)-(?<seq>\d{3})$/
 const FLAT_DECK_RE = /^(?<id>[a-z0-9]+(?:-[a-z0-9]+)*?-\d{3})(?:\.(?<variant>[a-z0-9.-]+))?\.html$/;
 const FLAT_REEL_RE = /^(?<id>[a-z0-9]+(?:-[a-z0-9]+)*?-\d{3})(?:\.(?<variant>[a-z0-9-]+))?(?<poster>\.cover\.png|\.mp4)$/;
 const FLAT_VARIANT = { '': 'feed', story: 'story', whatsapp: 'whatsapp', cover: 'cover', end: 'end', 'reel-hook.cover': 'reel-cover' };
-const FLAT_VIDEO = { '': 'reel', 'reel-hook': 'reel-hook' };
+const FLAT_VIDEO = { '': 'reel', 'reel-hook': 'reel-hook', 'reel-meal': 'reel-meal' };
 
 // Classify one entry of a flat directory. `inReels` is true for entries of its reels/ folder.
 export function classifyFlat(name, { isDir = false, inReels = false } = {}) {

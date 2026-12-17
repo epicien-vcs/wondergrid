@@ -19,7 +19,7 @@ brands/<brand>/
     reel.mp4 | reel-hook.mp4       video
     reel.poster.png | reel-hook.poster.png
     assets/                        images the decks load
-    post.json                      optional metadata (reserved: caption, scheduled_at, status)
+    post.json                      optional metadata: title, status, planned time, captions, alt text (below)
   templates/<name>/
     template.html
     assets/
@@ -34,6 +34,40 @@ Rules:
   `https://epicien-vcs.github.io/wondergrid/brands/<brand>/posts/<post-id>/assets/<file>`
 - Canva import URL of a deck: `https://epicien-vcs.github.io/wondergrid/brands/<brand>/posts/<post-id>/<kind>.html`
 
+## post.json
+
+Optional, one per post folder. Every field is optional; unknown fields are warned about and ignored.
+
+```json
+{
+  "title": "Capek bukan satu-satunya kata",
+  "status": "review",
+  "scheduled_at": "2026-12-20T09:00:00+07:00",
+  "caption": "Feed caption…\n\n#lapisanwarna #palette",
+  "captions": { "reel-hook": "Shorter reel caption…", "whatsapp": "Chat text…" },
+  "alt": ["Alt text for page 1", "Alt text for page 2"],
+  "audio": "Original audio",
+  "link": "https://example.com/article",
+  "notes": "For reviewers; never published"
+}
+```
+
+| Field | Rule |
+|---|---|
+| `title` | Working title, shown instead of the post id |
+| `status` | `draft`, `review`, `approved`, `scheduled` or `published` |
+| `scheduled_at` | ISO 8601 with a UTC offset; shown at that offset (write it in the brand's own time zone) |
+| `caption` | Default caption for every rendition |
+| `captions` | Per-rendition override, keyed by file kind: `feed`, `story`, `whatsapp`, `cover`, `end`, `reel-cover`, `reel`, `reel-hook` |
+| `alt` | Alt text for the feed deck, one string per page |
+| `audio` | Reel audio line |
+| `link` | Story link sticker (http/https) |
+| `notes` | Review notes; shown in the Previewer only |
+
+The build fails (`--strict`) on invalid JSON or invalid values (unknown status, a time without offset, a non-URL link, an unknown `captions` key). It warns on: captions over 2200 characters or 30 hashtags, an `alt` count that differs from the feed deck's pages, `status: scheduled` without `scheduled_at`, `link` on a post without a story, and `captions` for a kind the post doesn't have.
+
+Captions edited in the Previewer stay in that browser. "Copy post.json" in the Previewer gives the file with those edits merged in, to publish back.
+
 ## How to publish
 
 - Write or replace files inside the post folders you are publishing. Republishing a post means overwriting its files.
@@ -43,7 +77,7 @@ Rules:
 
 ## Old flat layout
 
-A publish in the old layout (`<post-id>[.<variant>].html`, `<post-id>.assets/`, `reels/...` at the repo root) still appears on the site: the build reads it, prefers it over the folder copy, and warns. Move it into place with:
+A publish in the old layout (`<post-id>[.<variant>].html`, `<post-id>.post.json`, `<post-id>.assets/`, `reels/...` at the repo root) still appears on the site: the build reads it, prefers it over the folder copy, and warns. Move it into place with:
 
 ```
 node scripts/tidy.mjs --brand palette            # --dry-run to preview, --keep to refuse replacing changed files

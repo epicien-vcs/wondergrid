@@ -10,7 +10,7 @@
 //   brands/<brand>/templates/<name>/template.html (+ assets/)
 //
 // Flat layout (what the generator publishes today, read for compatibility):
-//   <series>-<NNN>[.<variant>].html, <series>-<NNN>.assets/, reels/<series>-<NNN>[.<video>].mp4 (+ .cover.png),
+//   <series>-<NNN>[.<variant>].html, <series>-<NNN>.post.json, <series>-<NNN>.assets/, reels/<series>-<NNN>[.<video>].mp4 (+ .cover.png),
 //   tpl-<name>.html (+ tpl-<name>.assets/)
 
 export const DECK_KINDS = ['feed', 'story', 'whatsapp', 'cover', 'end', 'reel-cover'];
@@ -39,6 +39,8 @@ export function classifyFlat(name, { isDir = false, inReels = false } = {}) {
     if (m.groups.owner.startsWith('tpl-')) return { type: 'template-assets', template: m.groups.owner.slice(4) };
     return POST_ID_RE.test(m.groups.owner) ? { type: 'assets', postId: m.groups.owner } : null;
   }
+  const pm = /^(?<id>.+)\.post\.json$/.exec(name);
+  if (pm && POST_ID_RE.test(pm.groups.id)) return { type: 'meta', postId: pm.groups.id };
   if (/^tpl-.+\.html$/.test(name)) return { type: 'template', template: name.slice(4, -5) };
   const m = FLAT_DECK_RE.exec(name);
   const kind = m && FLAT_VARIANT[m.groups.variant || ''];
@@ -52,6 +54,7 @@ export function folderPath(c, name) {
     case 'video': return `posts/${c.postId}/${c.kind}.mp4`;
     case 'poster': return `posts/${c.postId}/${c.kind}.poster.png`;
     case 'assets': return `posts/${c.postId}/assets`;
+    case 'meta': return `posts/${c.postId}/post.json`;
     case 'template': return `templates/${c.template}/template.html`;
     case 'template-assets': return `templates/${c.template}/assets`;
     default: throw new Error(`no folder path for ${name}`);

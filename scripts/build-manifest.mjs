@@ -9,12 +9,13 @@
 // Flags  --out <dir>        output folder for data/ (default: ./data)
 //        --site <dir>       also assemble a deployable site there (repo copy + data/ + app pages)
 //        --base-url <url>   override wondergrid.json site_url (the Action passes the Pages URL)
-//        --strict           exit 1 when any file can't be classified
+//        --strict           exit 1 when any file can't be classified or any post.json is invalid
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DECK_KINDS, VIDEO_KINDS, POST_ID_RE, classifyFlat, flatName } from './lib/layout.mjs';
+import { checkMeta } from './lib/meta.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const args = parseArgs(process.argv.slice(2));
@@ -35,6 +36,7 @@ if (!brandDirs.length) fail('no brands/<id>/brand.json found');
 const brands = [];
 const builtManifests = new Map();
 let unclassifiedTotal = 0;
+let errorTotal = 0;
 fs.mkdirSync(outDir, { recursive: true });
 
 for (const dir of brandDirs) {
@@ -44,6 +46,7 @@ for (const dir of brandDirs) {
   const manifest = buildBrand(brand, dir);
   builtManifests.set(brand.id, { brand, manifest });
   unclassifiedTotal += manifest.unclassified.length;
+  errorTotal += manifest.errors.length;
   writeJson(path.join(outDir, `${brand.id}.manifest.json`), manifest);
   brands.push({
     id: brand.id,
@@ -56,7 +59,8 @@ for (const dir of brandDirs) {
     updated_at: manifest.updated_at,
   });
   const c = manifest.counts;
-  console.log(`${brand.id}: ${c.posts} posts (${c.carousel} carousel, ${c.single} single, ${c.story} story, ${c.reel} reel), ${c.templates} templates, ${manifest.unclassified.length} unclassified`);
+  console.log(`${brand.id}: ${c.posts} posts (${c.carousel} carousel, ${c.single} single, ${c.story} story, ${c.reel} reel), ${c.templates} templates, ${c.with_meta} with post.json, ${manifest.unclassified.length} unclassified, ${manifest.errors.length} errors`);
+  for (const e of manifest.errors) console.error(`  error: ${e}`);
   for (const w of manifest.warnings) console.warn(`  warn: ${w}`);
   for (const u of manifest.unclassified) console.warn(`  unclassified: ${u}`);
 }
@@ -70,7 +74,7 @@ writeJson(path.join(outDir, 'brands.json'), {
 });
 
 if (args.site) buildSite(path.resolve(ROOT, args.site), brands);
-if (args.strict && unclassifiedTotal) fail(`${unclassifiedTotal} unclassified file(s)`);
+if (args.strict && (unclassifiedTotal || errorTotal)) fail(`${unclassifiedTotal} unclassified file(s), ${errorTotal} post.json error(s)`);
 
 // ---------------------------------------------------------------------------
 
@@ -79,11 +83,12 @@ function buildBrand(brand, dir) {
   const templates = [];
   const unclassified = [];
   const warnings = [];
+  const errors = [];
 
   const post = (id) => {
     if (!posts.has(id)) {
       const m = POST_ID_RE.exec(id);
-      posts.set(id, { id, series: m.groups.series, seq: Number(m.groups.seq), renditions: [], videos: [], assets: [], meta: null });
+      posts.set(id, { id, series: m.groups.series, seq: Number(m.groups.seq), renditions: [], videos: [], assets: [], meta: null, metaFile: null });
     }
     return posts.get(id);
   };
@@ -111,7 +116,7 @@ function buildBrand(brand, dir) {
       const full = path.join(pdir, name);
       const base = name.replace(/\.[^.]+$/, '');
       if (name === 'assets' && fs.statSync(full).isDirectory()) p.assets.push(...listFiles(full).map(rel));
-      else if (name === 'post.json') p.meta = readJson(full);
+      else if (name === 'post.json') p.metaFile = full;
       else if (name.endsWith('.html') && DECK_KINDS.includes(base)) addDeck(p, base, full);
       else if (name.endsWith('.mp4') && VIDEO_KINDS.includes(base)) addVideo(p, base, full, path.join(pdir, `${base}.poster.png`));
       else if (name.endsWith('.poster.png') && VIDEO_KINDS.includes(name.slice(0, -'.poster.png'.length))) continue; // read with its video
@@ -146,6 +151,7 @@ function buildBrand(brand, dir) {
       found++;
       if (c.type === 'deck') addDeck(post(c.postId), c.kind, full);
       else if (c.type === 'assets') post(c.postId).assets.push(...listFiles(full).map(rel));
+      else if (c.type === 'meta') post(c.postId).metaFile = full; // flat copy is newer
       else if (c.type === 'template') templates.push(template(c.template, full, path.join(flat, `tpl-${c.template}.assets`)));
       else if (c.type === 'reels') {
         for (const r of ls(full)) {
@@ -186,6 +192,19 @@ function buildBrand(brand, dir) {
     p.added_at = dates[0] || null;
     p.updated_at = dates.at(-1) || null;
     p.canva_import_urls = p.renditions.map((r) => r.url);
+    if (p.metaFile) {
+      const file = rel(p.metaFile);
+      let raw;
+      try { raw = JSON.parse(fs.readFileSync(p.metaFile, 'utf8')); } catch (e) { errors.push(`${file}: not valid JSON (${e.message})`); }
+      if (raw !== undefined) {
+        const r = checkMeta(raw, { feedPages: feed?.page_count || 0, kinds: [...p.renditions.map((x) => x.kind), ...p.videos.map((x) => x.kind)] });
+        for (const e of r.errors) errors.push(`${file}: ${e}`);
+        for (const w of r.warnings) warnings.push(`${file}: ${w}`);
+        p.meta = r.meta;
+      }
+      p.meta_file = file;
+    }
+    delete p.metaFile;
     return p;
   });
   list.sort((a, b) => (b.added_at || '').localeCompare(a.added_at || '') || a.series.localeCompare(b.series) || b.seq - a.seq);
@@ -200,6 +219,8 @@ function buildBrand(brand, dir) {
   const counts = { posts: list.length, templates: templates.length };
   for (const t of ['carousel', 'single', 'story', 'reel', 'other']) counts[t] = list.filter((p) => p.type === t).length;
   counts.with_story = list.filter((p) => p.has_story).length;
+  counts.with_meta = list.filter((p) => p.meta).length;
+  counts.status = Object.fromEntries(Object.entries(Object.groupBy(list, (p) => p.meta?.status || 'none')).map(([k, v]) => [k, v.length]));
 
   const stale = list.flatMap((p) => p.renditions.filter((r) => r.stale_media_refs).map((r) => r.file));
   if (stale.length) warnings.push(`media URLs that point at no file in this repo: ${stale.join(', ')}`);
@@ -216,6 +237,7 @@ function buildBrand(brand, dir) {
     templates,
     unclassified,
     warnings,
+    errors,
   };
 }
 

@@ -111,5 +111,15 @@ export async function copy(text, label = 'Copied') {
   catch { prompt('Copy this URL', text); }
 }
 
+// A post.json time shown at the wall-clock time and UTC offset it was written with (the brand's
+// planning zone), not converted to the viewer's zone. long: weekday, year and the offset.
+export function fmtPlanned(iso, long = false) {
+  const m = /(Z|[+-]\d{2}:\d{2})$/.exec(iso);
+  const off = !m || m[1] === 'Z' ? 0 : (m[1][0] === '-' ? -1 : 1) * (Number(m[1].slice(1, 3)) * 60 + Number(m[1].slice(4)));
+  const wall = new Date(Date.parse(iso) + off * 60000);
+  const text = wall.toLocaleString(undefined, { timeZone: 'UTC', ...(long ? { weekday: 'short', year: 'numeric' } : {}), day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return long ? `${text} (UTC${!m || m[1] === 'Z' ? '' : m[1]})` : text;
+}
+
 export const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;

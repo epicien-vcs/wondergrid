@@ -296,7 +296,7 @@ function buildSite(siteDir, brandList) {
   fs.rmSync(siteDir, { recursive: true, force: true });
   fs.mkdirSync(siteDir, { recursive: true });
   for (const name of fs.readdirSync(ROOT)) {
-    if (['.git', 'node_modules', '_site', path.basename(siteDir)].includes(name)) continue;
+    if (name.startsWith('.') || ['node_modules', '_site', path.basename(siteDir)].includes(name)) continue;
     fs.cpSync(path.join(ROOT, name), path.join(siteDir, name), { recursive: true });
   }
   fs.cpSync(outDir, path.join(siteDir, 'data'), { recursive: true });

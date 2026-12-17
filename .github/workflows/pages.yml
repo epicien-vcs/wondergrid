@@ -29,6 +29,18 @@ jobs:
         uses: actions/configure-pages@v5
       - name: Build manifest and site
         run: node scripts/build-manifest.mjs --site _site --strict ${{ steps.pages.outputs.base_url && format('--base-url {0}', steps.pages.outputs.base_url) || '' }}
+      - name: Install Playwright (Chromium) for thumbnails
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Restore thumbnail cache
+        uses: actions/cache@v4
+        with:
+          path: .thumbs-cache
+          key: thumbs-v1-${{ hashFiles('brands/**') }}
+          restore-keys: thumbs-v1-
+      - name: Render thumbnails
+        run: node scripts/build-thumbs.mjs --site _site --cache .thumbs-cache
       - name: Upload manifest
         uses: actions/upload-artifact@v4
         with:

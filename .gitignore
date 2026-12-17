@@ -1,3 +1,4 @@
 data/
 _site/
 node_modules/
+.thumbs-cache/

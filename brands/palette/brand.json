@@ -1,11 +1,33 @@
 {
   "id": "palette",
   "name": "Palette",
-  "handle": "palette",
+  "handle": "palette.eyewear",
   "bio": "",
   "avatar": null,
   "color": "#7E9070",
-  "series": {},
+  "series": {
+    "color-the-world": {
+      "label": "Color the World"
+    },
+    "color-yourself": {
+      "label": "Color Yourself"
+    },
+    "frame-of-mind": {
+      "label": "Frame of Mind"
+    },
+    "palette-culture": {
+      "label": "Palette Culture"
+    },
+    "palette-playground": {
+      "label": "Palette Playground"
+    },
+    "see-the-world": {
+      "label": "See the World"
+    },
+    "see-yourself": {
+      "label": "See Yourself"
+    }
+  },
   "legacy_dir": ".",
   "flat_aliases_at": "."
 }

@@ -7,15 +7,16 @@ Static previewer for generated social content (carousels, stories, reels) before
 | Path | Role |
 |---|---|
 | `wondergrid.json` | Site name, tagline, public base URL (used for Canva import URLs) |
-| `brands/<id>.json` | One per brand: name, handle, bio, avatar, `dir` (where its content lives), series labels |
-| `<dir>/<series>-<NNN>[.<variant>].html` | Deck files; each `<section data-document-role="page">` is one page |
-| `<dir>/<series>-<NNN>.assets/` | Images a post uses |
-| `<dir>/reels/<series>-<NNN>[.reel-hook].mp4` (+ `.cover.png`) | Reel video and poster |
-| `<dir>/tpl-*.html` | Templates; not shown as posts |
-| `scripts/build-manifest.mjs` | Builds `data/brands.json` and `data/<id>.manifest.json` |
+| `brands/<id>/brand.json` | Brand: name, handle, bio, avatar, colour, series labels, `legacy_dir`, `flat_aliases_at` |
+| `brands/<id>/posts/<series>-<NNN>/` | One post: `feed.html`, `story.html`, `whatsapp.html`, `cover.html`, `end.html`, `reel-cover.html`, `reel[-hook].mp4` + `.poster.png`, `assets/`, optional `post.json` |
+| `brands/<id>/templates/<name>/` | `template.html` + `assets/`; not shown as posts |
+| `scripts/lib/layout.mjs` | The file-naming rules (folder and old flat layout) |
+| `scripts/build-manifest.mjs` | Builds `data/brands.json` and `data/<id>.manifest.json`, and the site |
+| `scripts/tidy.mjs` | Moves old flat generator output into the folder layout |
 | `app/` | Site pages: `home.html` (brand list, becomes `/index.html`), `profile.html` (each `/<brand>/`), `preview.html` (each `/<brand>/p/`), shared JS/CSS |
+| `docs/PUBLISHING.md` | Where and how the generator must write files |
 
-Variants: none = feed, `story`, `whatsapp`, `cover`, `end`, `reel-hook.cover`. Format (4:5, 9:16, 1:1) is read from page size, not the filename.
+Each deck page is a `<section data-document-role="page">`. Format (4:5, 9:16, 1:1) is read from page size, not the file name.
 
 ## Manifest
 
@@ -23,6 +24,7 @@ Variants: none = feed, `story`, `whatsapp`, `cover`, `end`, `reel-hook.cover`. F
 node scripts/build-manifest.mjs                 # writes data/
 node scripts/build-manifest.mjs --site _site    # also assembles the deployable site
 node scripts/build-manifest.mjs --strict        # fail on files that match no rule
+node scripts/tidy.mjs --brand palette            # move flat files into brands/palette/ (--dry-run, --keep)
 ```
 
 Model: brand > series > post (`carousel` | `single` | `story` | `reel`) > rendition > page. `data/` and `_site/` are build output and are not committed.

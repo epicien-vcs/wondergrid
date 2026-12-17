@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Wondergrid manifest builder. No dependencies.
 //
-// Reads  wondergrid.json            site name, public base URL
-//        brands/<id>.json           one file per brand; "dir" = where its content lives
-// Writes data/brands.json           brand list
-//        data/<id>.manifest.json    brand > series > post > rendition > page
+// Reads  wondergrid.json                 site name, public base URL
+//        brands/<id>/brand.json          one folder per brand (layout: scripts/lib/layout.mjs)
+// Writes data/brands.json                brand list
+//        data/<id>.manifest.json         brand > series > post > rendition > page
 //
 // Flags  --out <dir>        output folder for data/ (default: ./data)
 //        --site <dir>       also assemble a deployable site there (repo copy + data/ + app pages)
@@ -14,47 +14,42 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { DECK_KINDS, VIDEO_KINDS, POST_ID_RE, classifyFlat, flatName } from './lib/layout.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const args = parseArgs(process.argv.slice(2));
 const config = readJson(path.join(ROOT, 'wondergrid.json'));
 const baseUrl = String(args['base-url'] || config.site_url || '').replace(/\/+$/, '');
 const outDir = path.resolve(ROOT, args.out || 'data');
-const SKIP = new Set(['.git', '.github', 'node_modules', 'data', '_site', 'scripts', 'brands', 'app']);
+// Never content, when a flat legacy_dir is the repo root.
+const SKIP = new Set(['.git', '.github', 'node_modules', 'data', '_site', 'scripts', 'brands', 'app', 'docs']);
 const ROOT_FILES = new Set(['index.html', 'README.md', 'wondergrid.json', '.gitignore', '.gitattributes']);
-
-// <series>-<NNN>[.<variant>].html
-const DECK_RE = /^(?<series>[a-z0-9]+(?:-[a-z0-9]+)*?)-(?<seq>\d{3})(?:\.(?<variant>[a-z0-9.-]+))?\.html$/;
-// reels/<series>-<NNN>[.<variant>].mp4  and its poster  ...[.<variant>].cover.png
-const REEL_RE = /^(?<series>[a-z0-9]+(?:-[a-z0-9]+)*?)-(?<seq>\d{3})(?:\.(?<variant>[a-z0-9-]+))?\.mp4$/;
-const VARIANT_KIND = {
-  '': 'feed',
-  story: 'story',
-  whatsapp: 'whatsapp',
-  cover: 'cover',
-  end: 'end',
-  'reel-hook.cover': 'reel-cover',
-};
+const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/');
 
 const addedAt = gitAddedDates();
-const brandFiles = fs.readdirSync(path.join(ROOT, 'brands')).filter((f) => f.endsWith('.json')).sort();
-if (!brandFiles.length) fail('no brands/*.json found');
+const brandDirs = fs.readdirSync(path.join(ROOT, 'brands'), { withFileTypes: true })
+  .filter((e) => e.isDirectory() && fs.existsSync(path.join(ROOT, 'brands', e.name, 'brand.json')))
+  .map((e) => path.join(ROOT, 'brands', e.name)).sort();
+if (!brandDirs.length) fail('no brands/<id>/brand.json found');
 
 const brands = [];
+const builtManifests = new Map();
 let unclassifiedTotal = 0;
 fs.mkdirSync(outDir, { recursive: true });
 
-for (const bf of brandFiles) {
-  const brand = readJson(path.join(ROOT, 'brands', bf));
-  brand.id ||= path.basename(bf, '.json');
-  const manifest = buildBrand(brand);
+for (const dir of brandDirs) {
+  const brand = readJson(path.join(dir, 'brand.json'));
+  brand.id ||= path.basename(dir);
+  if (brand.id !== path.basename(dir)) fail(`${rel(dir)}/brand.json: id "${brand.id}" must match its folder name`);
+  const manifest = buildBrand(brand, dir);
+  builtManifests.set(brand.id, { brand, manifest });
   unclassifiedTotal += manifest.unclassified.length;
   writeJson(path.join(outDir, `${brand.id}.manifest.json`), manifest);
   brands.push({
     id: brand.id,
     name: brand.name || brand.id,
     handle: brand.handle || brand.id,
-    avatar: brand.avatar || null,
+    avatar: brand.avatar ? rel(path.join(dir, brand.avatar)) : null,
     color: brand.color || null,
     manifest: `data/${brand.id}.manifest.json`,
     counts: manifest.counts,
@@ -79,92 +74,88 @@ if (args.strict && unclassifiedTotal) fail(`${unclassifiedTotal} unclassified fi
 
 // ---------------------------------------------------------------------------
 
-function buildBrand(brand) {
-  const dir = path.resolve(ROOT, brand.dir || brand.id);
-  const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/');
+function buildBrand(brand, dir) {
   const posts = new Map();
   const templates = [];
   const unclassified = [];
   const warnings = [];
-  const isRootBrand = path.resolve(dir) === ROOT;
 
-  const post = (series, seq) => {
-    const id = `${series}-${seq}`;
-    if (!posts.has(id)) posts.set(id, { id, series, seq: Number(seq), renditions: [], videos: [], assets: [] });
+  const post = (id) => {
+    if (!posts.has(id)) {
+      const m = POST_ID_RE.exec(id);
+      posts.set(id, { id, series: m.groups.series, seq: Number(m.groups.seq), renditions: [], videos: [], assets: [], meta: null });
+    }
     return posts.get(id);
   };
-
-  for (const name of fs.readdirSync(dir).sort()) {
-    const full = path.join(dir, name);
-    const stat = fs.statSync(full);
-    if (name.startsWith('.') || SKIP.has(name)) continue;
-    if (isRootBrand && ROOT_FILES.has(name)) continue;
-
-    if (stat.isDirectory()) {
-      if (name === 'reels') {
-        for (const r of fs.readdirSync(full).sort()) {
-          if (r.endsWith('.png')) continue; // posters, picked up next to their video
-          const m = REEL_RE.exec(r);
-          if (!m) { unclassified.push(rel(path.join(full, r))); continue; }
-          const stem = r.slice(0, -4);
-          const poster = path.join(full, `${stem}.cover.png`);
-          const file = rel(path.join(full, r));
-          post(m.groups.series, m.groups.seq).videos.push({
-            kind: m.groups.variant || 'reel',
-            file,
-            url: url(file),
-            poster: fs.existsSync(poster) ? rel(poster) : null,
-            bytes: fs.statSync(path.join(full, r)).size,
-            added_at: addedAt.get(file) || null,
-          });
-        }
-        continue;
-      }
-      if (name.endsWith('.assets')) {
-        const owner = name.slice(0, -'.assets'.length);
-        const files = listFiles(full).map(rel);
-        if (owner.startsWith('tpl-')) continue; // attached to the template below
-        const m = /^(.+)-(\d{3})$/.exec(owner);
-        if (!m) { unclassified.push(rel(full) + '/'); continue; }
-        post(m[1], m[2]).assets.push(...files);
-        continue;
-      }
-      unclassified.push(rel(full) + '/');
-      continue;
-    }
-
-    if (!name.endsWith('.html')) { unclassified.push(rel(full)); continue; }
+  // A flat file is a publish newer than the folder copy, so it replaces it (until tidy moves it in).
+  const put = (list, item, p) => {
+    const i = list.findIndex((x) => x.kind === item.kind);
+    if (i < 0) return list.push(item);
+    warnings.push(`${p.id}: "${item.kind}" exists twice; showing ${item.file}, not ${list[i].file}`);
+    item.added_at = list[i].added_at || item.added_at;
+    list[i] = item;
+  };
+  const addDeck = (p, kind, full) => put(p.renditions, deck(kind, full, warnings), p);
+  const addVideo = (p, kind, full, poster) => {
     const file = rel(full);
-    const html = fs.readFileSync(full, 'utf8');
+    put(p.videos, { kind, file, url: url(file), poster: poster && fs.existsSync(poster) ? rel(poster) : null, bytes: fs.statSync(full).size, added_at: addedAt.get(file) || null }, p);
+  };
 
-    if (name.startsWith('tpl-')) {
-      const assetsDir = path.join(dir, `${name.slice(0, -5)}.assets`);
-      templates.push({
-        id: name.slice(0, -5),
-        file,
-        url: url(file),
-        pages: readPages(html),
-        assets: fs.existsSync(assetsDir) ? listFiles(assetsDir).map(rel) : [],
-      });
-      continue;
+  // Folder layout: posts/<id>/...
+  const postsDir = path.join(dir, 'posts');
+  for (const id of ls(postsDir)) {
+    const pdir = path.join(postsDir, id);
+    if (!fs.statSync(pdir).isDirectory() || !POST_ID_RE.test(id)) { unclassified.push(rel(pdir)); continue; }
+    const p = post(id);
+    for (const name of ls(pdir)) {
+      const full = path.join(pdir, name);
+      const base = name.replace(/\.[^.]+$/, '');
+      if (name === 'assets' && fs.statSync(full).isDirectory()) p.assets.push(...listFiles(full).map(rel));
+      else if (name === 'post.json') p.meta = readJson(full);
+      else if (name.endsWith('.html') && DECK_KINDS.includes(base)) addDeck(p, base, full);
+      else if (name.endsWith('.mp4') && VIDEO_KINDS.includes(base)) addVideo(p, base, full, path.join(pdir, `${base}.poster.png`));
+      else if (name.endsWith('.poster.png') && VIDEO_KINDS.includes(name.slice(0, -'.poster.png'.length))) continue; // read with its video
+      else unclassified.push(rel(full));
     }
+  }
 
-    const m = DECK_RE.exec(name);
-    const kind = m && VARIANT_KIND[m.groups.variant || ''];
-    if (!kind) { unclassified.push(file); continue; }
-    const pages = readPages(html);
-    if (!pages.length) warnings.push(`${file}: no <section data-document-role="page"> found`);
-    const external = (html.match(/https?:\/\/[^"')\s]+\.(?:png|jpe?g|webp|gif|mp4|svg)/gi) || []).length;
-    post(m.groups.series, m.groups.seq).renditions.push({
-      kind,
-      file,
-      url: url(file),
-      format: formatOf(pages),
-      page_count: pages.length,
-      pages,
-      external_media_refs: external,
-      added_at: addedAt.get(file) || null,
-    });
+  // Folder layout: templates/<name>/template.html
+  const tplDir = path.join(dir, 'templates');
+  for (const name of ls(tplDir)) {
+    const tdir = path.join(tplDir, name);
+    const file = path.join(tdir, 'template.html');
+    if (!fs.existsSync(file)) { unclassified.push(rel(tdir)); continue; }
+    for (const f of ls(tdir)) if (f !== 'template.html' && f !== 'assets') unclassified.push(rel(path.join(tdir, f)));
+    templates.push(template(name, file, path.join(tdir, 'assets')));
+  }
+
+  for (const name of ls(dir)) {
+    if (!['brand.json', 'posts', 'templates'].includes(name) && name !== brand.avatar) unclassified.push(rel(path.join(dir, name)));
+  }
+
+  // Flat layout, still read so an old-style publish shows up (run scripts/tidy.mjs to move it).
+  if (brand.legacy_dir) {
+    const flat = path.resolve(ROOT, brand.legacy_dir);
+    const isRoot = flat === ROOT;
+    let found = 0;
+    for (const name of ls(flat)) {
+      if (name.startsWith('.') || (isRoot && (SKIP.has(name) || ROOT_FILES.has(name)))) continue;
+      const full = path.join(flat, name);
+      const c = classifyFlat(name, { isDir: fs.statSync(full).isDirectory() });
+      if (!c) { unclassified.push(rel(full)); continue; }
+      found++;
+      if (c.type === 'deck') addDeck(post(c.postId), c.kind, full);
+      else if (c.type === 'assets') post(c.postId).assets.push(...listFiles(full).map(rel));
+      else if (c.type === 'template') templates.push(template(c.template, full, path.join(flat, `tpl-${c.template}.assets`)));
+      else if (c.type === 'reels') {
+        for (const r of ls(full)) {
+          const rc = classifyFlat(r, { inReels: true });
+          if (!rc) { unclassified.push(rel(path.join(full, r))); continue; }
+          if (rc.type === 'video') addVideo(post(rc.postId), rc.kind, path.join(full, r), path.join(full, r.replace(/\.mp4$/, '.cover.png')));
+        }
+      }
+    }
+    if (found) warnings.push(`${found} file(s) in the old flat layout under ${rel(flat) || '.'}; run: node scripts/tidy.mjs --brand ${brand.id}`);
   }
 
   // Derive post type, cover and dates; drop nothing silently.
@@ -210,12 +201,12 @@ function buildBrand(brand) {
   for (const t of ['carousel', 'single', 'story', 'reel', 'other']) counts[t] = list.filter((p) => p.type === t).length;
   counts.with_story = list.filter((p) => p.has_story).length;
 
-  const hosted = list.reduce((n, p) => n + p.renditions.filter((r) => r.external_media_refs).length, 0);
-  if (hosted) warnings.push(`${hosted} rendition(s) load media from absolute URLs; moving or renaming the Pages site breaks them`);
+  const stale = list.flatMap((p) => p.renditions.filter((r) => r.stale_media_refs).map((r) => r.file));
+  if (stale.length) warnings.push(`media URLs that point at no file in this repo: ${stale.join(', ')}`);
 
   return {
     schema: 1,
-    brand: { id: brand.id, name: brand.name || brand.id, handle: brand.handle || brand.id, bio: brand.bio || '', avatar: brand.avatar || null, color: brand.color || null, dir: rel(dir) || '.' },
+    brand: { id: brand.id, name: brand.name || brand.id, handle: brand.handle || brand.id, bio: brand.bio || '', avatar: brand.avatar ? rel(path.join(dir, brand.avatar)) : null, color: brand.color || null, dir: rel(dir) },
     base_url: baseUrl,
     generated_at: new Date().toISOString(),
     updated_at: list.map((p) => p.updated_at).filter(Boolean).sort().at(-1) || null,
@@ -226,6 +217,33 @@ function buildBrand(brand) {
     unclassified,
     warnings,
   };
+}
+
+function deck(kind, full, warnings) {
+  const file = rel(full);
+  const html = fs.readFileSync(full, 'utf8');
+  const pages = readPages(html);
+  if (!pages.length) warnings.push(`${file}: no <section data-document-role="page"> found`);
+  const refs = mediaRefs(html);
+  return {
+    kind, file, url: url(file), format: formatOf(pages), page_count: pages.length, pages,
+    external_media_refs: refs.length,
+    stale_media_refs: refs.filter((u) => !resolvesHere(u)).length,
+    added_at: addedAt.get(file) || null,
+  };
+}
+
+function template(id, full, assetsDir) {
+  const file = rel(full);
+  return { id, file, url: url(file), pages: readPages(fs.readFileSync(full, 'utf8')), assets: fs.existsSync(assetsDir) ? listFiles(assetsDir).map(rel) : [] };
+}
+
+// Absolute media URLs in a deck, and whether they point into this repo's published site.
+function mediaRefs(html) { return html.match(/https?:\/\/[^"')\s]+\.(?:png|jpe?g|webp|gif|mp4|svg)/gi) || []; }
+function resolvesHere(u) {
+  if (!config.site_url || !u.startsWith(config.site_url.replace(/\/+$/, '') + '/')) return true; // not ours to check
+  const p = decodeURIComponent(u.slice(config.site_url.replace(/\/+$/, '').length + 1));
+  return fs.existsSync(path.join(ROOT, p));
 }
 
 // Page sections: <section ... data-document-role="page" ... style="...width:Wpx;height:Hpx">
@@ -253,15 +271,20 @@ function formatOf(pages) {
   return `${p.width}x${p.height}`;
 }
 
-// First commit that added each file. Needs full history (fetch-depth: 0 in CI).
+// When each current file first appeared, following renames (so moving files keeps their dates).
+// Needs full history (fetch-depth: 0 in CI).
 function gitAddedDates() {
   const map = new Map();
   try {
-    const out = execFileSync('git', ['log', '--diff-filter=A', '--name-only', '--format=@%cI', '--reverse', '--no-renames'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+    const out = execFileSync('git', ['log', '--reverse', '--first-parent', '--name-status', '-M', '--format=@%cI'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
     let date = null;
     for (const line of out.split('\n')) {
-      if (line.startsWith('@')) date = line.slice(1);
-      else if (line && date && !map.has(line)) map.set(line, date);
+      if (line.startsWith('@')) { date = line.slice(1); continue; }
+      const [status, a, b] = line.split('\t');
+      if (!status || !date) continue;
+      if (status === 'A' && !map.has(a)) map.set(a, date);
+      else if (status.startsWith('R')) { map.set(b, map.get(a) || date); map.delete(a); }
+      else if (status === 'D') map.delete(a);
     }
   } catch {
     console.warn('warn: git history unavailable; added_at left empty');
@@ -299,6 +322,22 @@ function buildSite(siteDir, brandList) {
         .replaceAll('{{BRAND_COLOR}}', /^#[0-9a-f]{3,8}$/i.test(b.color || '') ? b.color : '#7e9070'));
     }
   }
+  // Old flat URLs keep serving a copy of the deck, so links handed out before the tidy-up still import.
+  for (const { brand, manifest } of builtManifests.values()) {
+    if (brand.flat_aliases_at == null) continue;
+    const at = path.join(siteDir, brand.flat_aliases_at);
+    let n = 0;
+    const alias = (file, name) => {
+      const target = path.join(at, name);
+      if (fs.existsSync(target)) return;
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, file), target);
+      n++;
+    };
+    for (const p of manifest.posts) for (const r of p.renditions) if (r.file.startsWith('brands/')) alias(r.file, flatName(p.id, r.kind));
+    for (const t of manifest.templates) if (t.file.startsWith('brands/')) alias(t.file, `tpl-${t.id}.html`);
+    if (n) console.log(`${brand.id}: ${n} old flat URL(s) aliased under /${brand.flat_aliases_at.replace(/^\.\/?/, '')}`);
+  }
   fs.writeFileSync(path.join(siteDir, '.nojekyll'), '');
   console.log(`site assembled in ${path.relative(ROOT, siteDir) || '.'}`);
 }
@@ -306,6 +345,7 @@ function buildSite(siteDir, brandList) {
 // ---------------------------------------------------------------------------
 
 function url(file) { return baseUrl ? `${baseUrl}/${file.split('/').map(encodeURIComponent).join('/')}` : file; }
+function ls(d) { return fs.existsSync(d) ? fs.readdirSync(d).filter((n) => !n.startsWith('.')).sort() : []; }
 function listFiles(d) { return fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? listFiles(path.join(d, e.name)) : [path.join(d, e.name)]).sort(); }
 function titleCase(id) { return id.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' '); }
 function readJson(p) { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch (e) { fail(`cannot read ${path.relative(ROOT, p)}: ${e.message}`); } }

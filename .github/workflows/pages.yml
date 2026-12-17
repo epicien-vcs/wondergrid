@@ -20,7 +20,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # added_at dates come from git history
-          lfs: true
+      # Videos are in Git LFS. Cache the objects so each build doesn't re-download them
+      # (LFS bandwidth is metered), then pull only what's missing.
+      - name: List LFS objects
+        run: git lfs ls-files --long | cut -d' ' -f1 | sort > .lfs-ids
+      - name: Restore LFS cache
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs/objects
+          key: lfs-${{ hashFiles('.lfs-ids') }}
+          restore-keys: lfs-
+      - name: Pull LFS objects
+        run: git lfs pull
+      - name: Check videos are stored in LFS
+        run: |
+          not_lfs=$(comm -23 <(git ls-files '*.mp4' '*.mov' '*.webm' | sort) <(git lfs ls-files --name-only | sort))
+          if [ -n "$not_lfs" ]; then
+            while read -r f; do echo "::warning file=$f::Committed as a plain git blob, not Git LFS. Install git-lfs where it was published, then run: git add --renormalize . && git commit"; done <<< "$not_lfs"
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22

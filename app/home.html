@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="wg-root" content=".">
+<title>Wondergrid</title>
+<link rel="stylesheet" href="./app/wondergrid.css">
+</head>
+<body>
+<header class="bar"><div class="wrap">
+  <a class="wordmark" href="./"><i><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></i>Wondergrid</a>
+</div></header>
+<main class="wrap">
+  <div class="home-head"><h1>Brands</h1><p id="tagline"></p></div>
+  <div id="brands" class="brands"><p class="empty">Loading…</p></div>
+</main>
+<script type="module">
+import { loadJson, h, avatar, postCover, fmtDate } from './app/common.js';
+const list = document.getElementById('brands');
+try {
+  const data = await loadJson('data/brands.json');
+  document.getElementById('tagline').textContent = data.tagline;
+  const cards = await Promise.all(data.brands.map(async (b) => {
+    const m = await loadJson(b.manifest);
+    const c = b.counts;
+    return h('a', { class: 'brand-card', href: `./${b.id}/`, style: b.color ? { '--brand': b.color } : null },
+      h('div', { class: 'strip' }, ...m.posts.slice(0, 3).map((p) => postCover(p))),
+      h('div', { class: 'who' }, avatar(b), h('span', {}, h('b', {}, b.name), h('small', {}, `@${b.handle}`))),
+      h('div', { class: 'nums' },
+        h('span', {}, h('b', {}, c.posts), ' posts'), h('span', {}, h('b', {}, c.reel), ' reels'), h('span', {}, h('b', {}, c.with_story), ' stories'),
+        b.updated_at ? h('span', { style: { marginLeft: 'auto' } }, fmtDate(b.updated_at)) : null));
+  }));
+  list.replaceChildren(...(cards.length ? cards : [h('p', { class: 'empty' }, 'No brands yet.')]));
+} catch (e) {
+  list.replaceChildren(h('p', { class: 'empty' }, `Could not load brands: ${e.message}`));
+}
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
-// Brand profile: header, series highlights, tabbed content grid, quick-look sheet.
-import { loadJson, h, svg, avatar, thumb, postCover, copy, fmtDate, plural, at } from './common.js';
+// Brand profile: header, series highlights, tabbed content grid. Tiles open the Previewer (p/).
+import { loadJson, h, svg, avatar, thumb, postCover, fmtDate, plural, at } from './common.js';
 
 const BRAND = document.querySelector('meta[name="wg-brand"]').content;
 const app = document.getElementById('app');
@@ -8,8 +8,7 @@ const TYPE_LABEL = { carousel: 'Carousel', single: 'Single', story: 'Story', ree
 
 let m; // manifest
 let mounted = false;
-let dialog;
-const state = { tab: 'posts', series: null, ratio: '3:4', sort: 'new', post: null };
+const state = { tab: 'posts', series: null, ratio: '3:4', sort: 'new' };
 
 readHash();
 window.addEventListener('hashchange', () => { readHash(); render(); });
@@ -28,7 +27,8 @@ function readHash() {
   state.series = q.get('series');
   state.ratio = RATIOS[q.get('ratio')] ? q.get('ratio') : '3:4';
   state.sort = ['new', 'old', 'series'].includes(q.get('sort')) ? q.get('sort') : 'new';
-  state.post = q.get('post');
+  // Old quick-look links (#post=<id>) now open the Previewer.
+  if (q.get('post')) location.replace(`p/#id=${encodeURIComponent(q.get('post'))}`);
 }
 
 function setState(patch) {
@@ -38,7 +38,6 @@ function setState(patch) {
   if (state.series) q.set('series', state.series);
   if (state.ratio !== '3:4') q.set('ratio', state.ratio);
   if (state.sort !== 'new') q.set('sort', state.sort);
-  if (state.post) q.set('post', state.post);
   const next = q.toString();
   if (next !== location.hash.slice(1)) location.hash = next; // triggers render via hashchange
   else render();
@@ -56,7 +55,7 @@ function render() {
   renderTabs();
   renderToolbar();
   renderGrid();
-  renderSheet();
+  sessionStorage.setItem(`wg:profile:${BRAND}`, location.hash);
 }
 
 function header() {
@@ -146,7 +145,7 @@ function postTile(p) {
   } else cover = postCover(p);
   const feed = p.renditions.find((r) => r.kind === 'feed');
   const badge = p.type === 'reel' ? 'reel' : p.type === 'carousel' ? 'carousel' : p.type === 'story' ? 'story' : null;
-  return h('a', { class: 'tile', href: `#${hashWith({ post: p.id })}`, 'aria-label': `${p.id}, ${TYPE_LABEL[p.type]}` },
+  return h('a', { class: 'tile', href: `p/#${previewHash(p)}`, 'aria-label': `${p.id}, ${TYPE_LABEL[p.type]}` },
     cover,
     badge && state.tab === 'posts' ? svg(badge, 'badge') : null,
     h('span', { class: 'over' }, p.id, h('small', {}, [TYPE_LABEL[p.type], feed ? plural(feed.page_count, 'page') : null, fmtDate(p.added_at)].filter(Boolean).join(' · '))));
@@ -159,73 +158,10 @@ function templateTile(t) {
     h('span', { class: 'over' }, t.id, h('small', {}, `Template · ${plural(t.pages.length, 'page')}`)));
 }
 
-function hashWith(patch) {
-  const q = new URLSearchParams(location.hash.slice(1));
-  for (const [k, v] of Object.entries(patch)) v == null ? q.delete(k) : q.set(k, v);
+// Open the Previewer on the surface matching the tab the tile was clicked in.
+function previewHash(p) {
+  const q = new URLSearchParams({ id: p.id });
+  if (state.tab === 'stories') q.set('s', p.renditions.find((r) => r.kind === 'story') ? 'story' : 'feed');
+  if (state.tab === 'reels' && p.videos[0]) q.set('s', p.videos[0].kind);
   return q.toString();
-}
-
-// --- Quick-look sheet ---------------------------------------------------------
-
-function renderSheet() {
-  const p = state.post && m.posts.find((x) => x.id === state.post);
-  if (!p) { if (dialog?.open) dialog.close(); return; }
-  if (dialog?.dataset.post === p.id && dialog.open) return;
-  dialog?.remove();
-  dialog = h('dialog', { class: 'sheet', 'data-post': p.id, 'aria-label': p.id });
-  dialog.addEventListener('close', () => { if (state.post) setState({ post: null }); });
-  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
-
-  const media = h('div', { class: 'media' });
-  const side = h('div', { class: 'side' });
-  let current = p.renditions.find((r) => r.kind === 'feed') || p.renditions[0];
-
-  const show = (what) => {
-    current = what;
-    media.replaceChildren();
-    if (what.video) {
-      media.append(h('video', { src: at(what.file), poster: what.poster ? at(what.poster) : null, controls: true, playsinline: true, loop: true, autoplay: true, muted: true }));
-      return;
-    }
-    const pg = what.pages[0] || { width: 1080, height: 1350 };
-    let i = 0;
-    const box = thumb({ file: what.file, width: pg.width || 1080, height: pg.height || 1350, fit: 'contain', eager: true, title: what.file });
-    box.style.aspectRatio = `${pg.width || 1080} / ${pg.height || 1350}`;
-    box.style.maxHeight = 'calc(100vh - 48px)';
-    const dots = h('div', { class: 'pager' }, ...what.pages.map((_, k) => h('i', { class: k ? '' : 'on' })));
-    const prev = h('button', { class: 'navbtn prev', 'aria-label': 'Previous page', hidden: true, onclick: () => go(i - 1) }, '‹');
-    const next = h('button', { class: 'navbtn next', 'aria-label': 'Next page', hidden: what.pages.length < 2, onclick: () => go(i + 1) }, '›');
-    const go = (k) => {
-      i = Math.max(0, Math.min(what.pages.length - 1, k));
-      box.go(i);
-      prev.hidden = i === 0; next.hidden = i === what.pages.length - 1;
-      [...dots.children].forEach((d, n) => d.classList.toggle('on', n === i));
-    };
-    dialog.onkeydown = (e) => { if (e.key === 'ArrowLeft') go(i - 1); if (e.key === 'ArrowRight') go(i + 1); };
-    media.append(box, what.pages.length > 1 ? dots : null, prev, next);
-  };
-
-  const row = (label, sub, target, url) => h('div', { class: 'rend' },
-    h('span', {}, h('span', { class: 'k' }, label), ' ', h('small', {}, sub)),
-    h('span', { class: 'acts' },
-      h('button', { class: 'btn', onclick: () => show(target) }, 'View'),
-      url ? h('button', { class: 'btn', onclick: () => copy(url, 'Canva import URL copied') }, 'Copy URL') : null,
-      h('a', { class: 'btn', href: at(target.file), target: '_blank', rel: 'noopener' }, 'Open')));
-
-  const seriesLabel = m.series.find((s) => s.id === p.series)?.label || p.series;
-  side.append(...[
-    h('header', {}, avatar(m.brand, 32), h('span', {}, h('b', {}, m.brand.handle), h('small', {}, `${seriesLabel} · #${String(p.seq).padStart(3, '0')}`)),
-      h('button', { class: 'close', 'aria-label': 'Close', onclick: () => dialog.close() }, '×')),
-    h('div', {}, h('b', {}, p.id), h('div', { style: { color: 'var(--muted)', fontSize: '13px' } },
-      [TYPE_LABEL[p.type], p.added_at ? `delivered ${fmtDate(p.added_at)}` : null, p.assets.length ? plural(p.assets.length, 'asset') : null].filter(Boolean).join(' · '))),
-    h('h3', {}, 'Renditions'),
-    ...p.renditions.map((r) => row(r.kind.replace('-', ' '), `${plural(r.page_count, 'page')} · ${r.format || '?'}`, r, r.url)),
-    ...(p.videos.length ? [h('h3', {}, 'Video'), ...p.videos.map((v) => row(v.kind.replace('-', ' '), `${(v.bytes / 1048576).toFixed(1)} MB`, { ...v, video: true }, v.url))] : []),
-    p.canva_import_urls.length > 1 ? h('button', { class: 'btn primary', onclick: () => copy(p.canva_import_urls.join('\n'), 'All Canva import URLs copied') }, `Copy all ${p.canva_import_urls.length} Canva import URLs`) : null,
-  ].filter(Boolean));
-
-  dialog.append(h('div', { class: 'inner' }, media, side));
-  document.body.append(dialog);
-  dialog.showModal();
-  show(p.type === 'reel' && p.videos[0] ? { ...p.videos[0], video: true } : current);
 }

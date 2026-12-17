@@ -60,7 +60,7 @@ export function thumb({ file, page = 0, width = 1080, height = 1350, image = nul
     try {
       const win = frame.contentWindow;
       const sec = frame.contentDocument.querySelectorAll('section[data-document-role="page"]')[page];
-      if (sec) win.scrollTo(0, sec.getBoundingClientRect().top + win.scrollY);
+      if (sec) { const r = sec.getBoundingClientRect(); win.scrollTo(r.left + win.scrollX, r.top + win.scrollY); }
     } catch { /* cross-origin: show from top */ }
   };
   box.go = (i) => { page = i; if (frame) scroll(); };

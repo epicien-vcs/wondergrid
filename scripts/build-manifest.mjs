@@ -279,18 +279,25 @@ function buildSite(siteDir, brandList) {
   fs.cpSync(outDir, path.join(siteDir, 'data'), { recursive: true });
   // The generator's own index.html is replaced by the Wondergrid brand list.
   fs.copyFileSync(path.join(ROOT, 'app/home.html'), path.join(siteDir, 'index.html'));
-  const profile = fs.readFileSync(path.join(ROOT, 'app/profile.html'), 'utf8');
+  // Per brand: /<brand>/ (profile grid) and /<brand>/p/ (Previewer).
+  const pages = [
+    { template: 'app/profile.html', at: '', root: '..' },
+    { template: 'app/preview.html', at: 'p', root: '../..' },
+  ].map((p) => ({ ...p, html: fs.readFileSync(path.join(ROOT, p.template), 'utf8') }));
   const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   for (const b of brandList) {
-    const dir = path.join(siteDir, b.id);
-    const target = path.join(dir, 'index.html');
-    if (fs.existsSync(target)) fail(`${b.id}/index.html already exists in the content; the profile page needs that path`);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(target, profile
-      .replaceAll('{{ROOT}}', '..')
-      .replaceAll('{{BRAND}}', esc(b.id))
-      .replaceAll('{{BRAND_NAME}}', esc(b.name))
-      .replaceAll('{{BRAND_COLOR}}', /^#[0-9a-f]{3,8}$/i.test(b.color || '') ? b.color : '#7e9070'));
+    for (const p of pages) {
+      const dir = path.join(siteDir, b.id, p.at);
+      const target = path.join(dir, 'index.html');
+      const shown = path.relative(siteDir, target);
+      if (fs.existsSync(target)) fail(`${shown} already exists in the content; ${p.template} needs that path`);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(target, p.html
+        .replaceAll('{{ROOT}}', p.root)
+        .replaceAll('{{BRAND}}', esc(b.id))
+        .replaceAll('{{BRAND_NAME}}', esc(b.name))
+        .replaceAll('{{BRAND_COLOR}}', /^#[0-9a-f]{3,8}$/i.test(b.color || '') ? b.color : '#7e9070'));
+    }
   }
   fs.writeFileSync(path.join(siteDir, '.nojekyll'), '');
   console.log(`site assembled in ${path.relative(ROOT, siteDir) || '.'}`);

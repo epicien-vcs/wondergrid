@@ -13,7 +13,7 @@ Static previewer for generated social content (carousels, stories, reels) before
 | `<dir>/reels/<series>-<NNN>[.reel-hook].mp4` (+ `.cover.png`) | Reel video and poster |
 | `<dir>/tpl-*.html` | Templates; not shown as posts |
 | `scripts/build-manifest.mjs` | Builds `data/brands.json` and `data/<id>.manifest.json` |
-| `app/` | Site pages: `home.html` (brand list, becomes `/index.html`), `profile.html` (template for each `/<brand>/`), shared JS/CSS |
+| `app/` | Site pages: `home.html` (brand list, becomes `/index.html`), `profile.html` (each `/<brand>/`), `preview.html` (each `/<brand>/p/`), shared JS/CSS |
 
 Variants: none = feed, `story`, `whatsapp`, `cover`, `end`, `reel-hook.cover`. Format (4:5, 9:16, 1:1) is read from page size, not the filename.
 
@@ -32,9 +32,24 @@ Model: brand > series > post (`carousel` | `single` | `story` | `reel`) > rendit
 - `/` lists brands from `data/brands.json`.
 - `/<brand>/` is the profile: header and counts, series as highlights (click to filter), tabs for Posts / Reels / Stories / Templates, sort (newest, oldest, series) and grid tile ratio (3:4, 1:1, 4:5).
 - Tiles render page 1 of the deck live in a scaled iframe; reels use their poster PNG.
-- Clicking a tile opens a quick look (`#post=<id>`, shareable): page-by-page view of each rendition, the video, and Canva import URLs to copy.
+- Clicking a tile opens the Previewer.
+- `/<brand>/p/#id=<post>` is the Previewer. Each rendition shows in the surface it is made for, inside a phone frame:
 
-Brand page state lives in the URL hash, e.g. `/palette/#tab=reels&series=see-the-world`.
+  | Rendition | Surface |
+  |---|---|
+  | feed (4:5, 1:1) | Feed post: header, swipeable carousel with counter and dots, actions, caption folded at 125 characters |
+  | story, or a 9:16 feed file | Story: progress bars, tap zones, 5 s auto-advance, reply bar |
+  | reel video | Reel: muted autoplay (tap to unmute), action column, caption and audio line |
+  | cover, end, reel-cover | The page alone, with the 3:4 profile-grid crop as its guide |
+  | whatsapp | Image message in a chat |
+
+  Also: an "All pages" sheet, safe-zone guides (story and reel UI overlap, grid crop), dark app chrome, a page strip, per-rendition Canva import URL copy, newer/older post navigation, and a caption editor with character, hashtag and fold counts. Captions are kept in the browser's localStorage only.
+
+  Hash parameters: `id`, `s` (rendition kind), `page` (1-based), `view=pages`, `safe=1`, `dark=1`. Keys: arrows page, J/K older/newer post, S safe zones, V view, D dark, Space pause story, Esc back to the grid.
+
+  Safe-zone sizes are working guides (story top 14% / bottom 20%; reel top 14% / bottom 35% / right action column), not platform-guaranteed values.
+
+Profile state lives in the URL hash, e.g. `/palette/#tab=reels&series=see-the-world`.
 
 Local preview:
 

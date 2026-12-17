@@ -8,7 +8,7 @@ Static previewer for generated social content (carousels, stories, reels) before
 |---|---|
 | `wondergrid.json` | Site name, tagline, public base URL (used for Canva import URLs) |
 | `brands/<id>/brand.json` | Brand: name, handle, bio, avatar, colour, series labels, `legacy_dir`, `flat_aliases_at` |
-| `brands/<id>/posts/<series>-<NNN>/` | One post: `feed.html`, `story.html`, `whatsapp.html`, `cover.html`, `end.html`, `reel-cover.html`, `reel[-hook].mp4` + `.poster.png`, `assets/`, optional `post.json` |
+| `brands/<id>/posts/<series>-<NNN>/` | One post: `feed.html`, `story.html`, `whatsapp.html`, `cover.html`, `end.html`, `reel-cover.html`, `reel.mp4` / `reel-hook.mp4` / `reel-meal.mp4` + `.poster.png`, `assets/`, optional `post.json` |
 | `brands/<id>/templates/<name>/` | `template.html` + `assets/`; not shown as posts |
 | `scripts/lib/layout.mjs` | The file-naming rules (folder and old flat layout) |
 | `scripts/lib/meta.mjs` | `post.json` checks (format in `docs/PUBLISHING.md`) |
